@@ -71,6 +71,27 @@ describe('side panel 的 Page 清單', () => {
       ['p2', undefined, { title: '第 2 頁' }],
     ]);
   });
+
+  // 自訂 viewer 把兩頁各放一張 img 並排（實站回報：每翻一頁面板都寫「第 1 頁」「第 2 頁」）
+  const at = (x: number, y = 0) => ({ rect: { x, y, width: 514, height: 728 } });
+
+  it('兩個 anchor 左右緊貼並排也是 Spread：右邊那張是右頁、排在前面', () => {
+    expect(listed([{ ...page('right', 'a2'), ...at(632) }, { ...page('left', 'a3'), ...at(118) }])).toEqual(RIGHT_FIRST);
+    expect(listed([{ ...page('left', 'a3'), ...at(118) }, { ...page('right', 'a2'), ...at(632) }])).toEqual(RIGHT_FIRST);
+  });
+
+  it('上下疊的兩張 img 不是 Spread：仍是「第 N 頁」', () => {
+    expect(listed([{ ...page('p1', 'a1'), ...at(118) }, { ...page('p2', 'a2'), ...at(118, 728) }])).toEqual([
+      ['p1', undefined, { title: '第 1 頁' }],
+      ['p2', undefined, { title: '第 2 頁' }],
+    ]);
+  });
+
+  it('左右離很遠或大小差很多的兩張 img 不是 Spread', () => {
+    expect(listed([{ ...page('p1', 'a1'), ...at(0) }, { ...page('p2', 'a2'), ...at(900) }]).map(([, side]) => side)).toEqual([undefined, undefined]);
+    const small = { rect: { x: 514, y: 0, width: 200, height: 280 } };
+    expect(listed([{ ...page('p1', 'a1'), ...at(0) }, { ...page('p2', 'a2'), ...small }]).map(([, side]) => side)).toEqual([undefined, undefined]);
+  });
 });
 
 const pageStatus = (transcript: Transcript, mode: TranslationMode = 'ownKey') => sidePanelView([page('p1', 'a1', { transcript })], mode).pages[0]!.translationStatus;
