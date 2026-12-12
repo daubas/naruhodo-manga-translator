@@ -26,12 +26,18 @@ describe('candidateTargets', () => {
     expect(candidateTargets(list, 'offscreen').map((t) => t.url)).toEqual([`${ours}/offscreen.html`]);
   });
 
+  it('panel：外掛的 sidepanel.html（debug:activate 開的視窗或 Chrome 的 side panel）；url 篩選比對 sidepanel 的 url（例如 tabId=N）', () => {
+    const panels = [...list, target('page', `${ours}/sidepanel.html?tabId=7`)];
+    expect(candidateTargets(panels, 'panel').map((t) => t.url)).toEqual([`${ours}/sidepanel.html`, `${ours}/sidepanel.html?tabId=7`]);
+    expect(candidateTargets(panels, 'panel', 'tabId=7').map((t) => t.url)).toEqual([`${ours}/sidepanel.html?tabId=7`]);
+  });
+
   it('page／content：一般網頁分頁，照 /json/list 的順序；沒有 WebSocket 的不列', () => {
     expect(candidateTargets(list, 'page').map((t) => t.url)).toEqual(['https://manga.example/episode/1', 'https://example.com/']);
     expect(candidateTargets(list, 'content')).toEqual(candidateTargets(list, 'page'));
   });
 
-  it('url 篩選只套在分頁上', () => {
+  it('url 篩選只套在分頁與 side panel 上', () => {
     expect(candidateTargets(list, 'page', 'example.com').map((t) => t.url)).toEqual(['https://example.com/']);
     expect(candidateTargets(list, 'sw', 'example.com')).toHaveLength(2);
   });

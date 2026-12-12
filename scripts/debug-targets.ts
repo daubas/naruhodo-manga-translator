@@ -14,9 +14,9 @@ export interface TargetInfo {
 
 /**
  * sw：外掛的 service worker；offscreen：offscreen document；page：漫畫分頁的 main world；
- * content：漫畫分頁裡 content script 的 isolated world。
+ * content：漫畫分頁裡 content script 的 isolated world；panel：外掛的 side panel（sidepanel.html）。
  */
-export const CONTEXTS = ['sw', 'offscreen', 'page', 'content'] as const;
+export const CONTEXTS = ['sw', 'offscreen', 'page', 'content', 'panel'] as const;
 export type Context = (typeof CONTEXTS)[number];
 
 export const isContext = (value: string | undefined): value is Context => (CONTEXTS as readonly string[]).includes(value ?? '');
@@ -30,17 +30,22 @@ export const isOurExtension = (name: unknown): boolean => typeof name === 'strin
  */
 export const MANIFEST_NAME_EXPRESSION = "fetch('/manifest.json').then((r) => r.json()).then((m) => m.name, () => undefined)";
 
+const isExtensionPage = (target: TargetInfo, path: string) => target.url.startsWith('chrome-extension://') && new URL(target.url).pathname.endsWith(path);
+
 /**
  * 可能是目標的 target，照 /json/list 的順序（最近用過的在前）。
  * sw／offscreen：profile 裡別的外掛也有叫 background.js 的 SW、也可能有 offscreen.html，呼叫端要再用 manifest 名稱（isOurExtension）挑。
- * page／content：一般網頁分頁；urlFilter 給了就只留 url 含這段字的。
+ * page／content：一般網頁分頁；panel：外掛的 sidepanel.html（別的外掛也可能有，同樣再用 manifest 名稱挑）。
+ * urlFilter 給了，page／content／panel 就只留 url 含這段字的（panel 例如 tabId=N）。
  */
 export function candidateTargets(targets: readonly TargetInfo[], context: Context, urlFilter?: string): TargetInfo[] {
   return targets.filter((target) => {
     if (target.webSocketDebuggerUrl === undefined) return false;
     if (context === 'sw') return target.type === 'service_worker' && target.url.startsWith('chrome-extension://');
-    if (context === 'offscreen') return target.url.startsWith('chrome-extension://') && new URL(target.url).pathname.endsWith('/offscreen.html');
-    return target.type === 'page' && /^https?:/.test(target.url) && (urlFilter === undefined || target.url.includes(urlFilter));
+    if (context === 'offscreen') return isExtensionPage(target, '/offscreen.html');
+    const matches = urlFilter === undefined || target.url.includes(urlFilter);
+    if (context === 'panel') return isExtensionPage(target, '/sidepanel.html') && matches;
+    return target.type === 'page' && /^https?:/.test(target.url) && matches;
   });
 }
 

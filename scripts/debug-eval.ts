@@ -5,10 +5,11 @@
  *   npm run debug:eval -- offscreen -e "navigator.gpu !== undefined"
  *   npm run debug:eval -- page -e "location.href"       漫畫分頁的 main world
  *   npm run debug:eval -- content -e "document.querySelectorAll('[data-fit]').length"   content script 的 isolated world
- * context：sw、offscreen、page、content（見 scripts/debug-targets.ts）。
+ *   npm run debug:eval -- panel -e "document.body.innerText"   side panel 畫出來的文字（--url tabId=N 挑某個分頁的）
+ * context：sw、offscreen、page、content、panel（見 scripts/debug-targets.ts）。
  * SW 裡多了 activeTab()：最後聚焦視窗的作用中分頁。
  *
- * 選項：--timeout <秒>（預設 30；offscreen 裡等 requestAnimationFrame 會永遠卡住）、--url <字串>（page／content 挑 url 含它的分頁）、--port <n>
+ * 選項：--timeout <秒>（預設 30；offscreen 裡等 requestAnimationFrame 會永遠卡住）、--url <字串>（page／content／panel 挑 url 含它的）、--port <n>
  *
  * 直接對 /json/list 的 target 開 WebSocket，不經 Playwright：connectOverCDP 看不到 offscreen document。
  */
@@ -75,9 +76,10 @@ const NOT_FOUND: Record<Context, string> = {
     "找不到外掛的 offscreen document：外掛第一次偵測或翻譯時才會建立，閒置一陣子會被關掉。手動建立：npm run debug:eval -- sw -e \"chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['BLOBS'], justification: 'debug' })\"",
   page: '找不到網頁分頁',
   content: '找不到網頁分頁',
+  panel: '找不到外掛的 side panel：跑 npm run debug:panel 或 debug:activate 開一個',
 };
 
-/** 挑出目標並連上；sw／offscreen 逐一問 manifest 名稱，page／content 取最近用過的分頁。 */
+/** 挑出目標並連上；sw／offscreen／panel 逐一問 manifest 名稱，page／content 取最近用過的分頁。 */
 async function connect(targets: readonly TargetInfo[], context: Context, urlFilter?: string): Promise<{ connection: Connection; target: TargetInfo }> {
   for (const target of candidateTargets(targets, context, urlFilter)) {
     const connection = await connectTarget(target.webSocketDebuggerUrl!);
