@@ -6,6 +6,7 @@
  *   shot <urlPart> <out.png> [x y w h]     截可見區域；給了 x y w h（CSS px）就只截那塊並放大 2 倍
  *   key <urlPart> <Key>                    送按鍵：ArrowLeft、ArrowRight、ArrowDown、ArrowUp、Space、PageDown
  *   click <urlPart> <x> <y>                在 CSS 座標點一下
+ *   hover <urlPart> <x> <y>                把滑鼠移到 CSS 座標（看 tooltip、hover sync）
  *   wheel <urlPart> <dy> [x y]             在 (x, y) 滾動 dy CSS px（預設視窗中央），直式 viewer 用
  *   size <urlPart> <w> <h>                 設定那個分頁所在視窗的大小
  *   panel text [--tab N]                   side panel（sidepanel.html?tabId=N）畫面上的文字；空字串＝沒渲染出來
@@ -141,6 +142,12 @@ async function run(cdp: Cdp, [cmd, ...args]: string[]): Promise<string> {
       const [x, y] = [Number(args[1]), Number(args[2])];
       for (const type of ['mousePressed', 'mouseReleased'])
         await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }, sessionId);
+      return 'ok';
+    }
+    case 'hover': {
+      const { sessionId } = await attach(cdp, urlPart);
+      const [x, y] = [Number(args[1]), Number(args[2])];
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
       return 'ok';
     }
     case 'wheel': {
