@@ -4,7 +4,8 @@
  *   --wheel <dy>       改用滾輪往下捲 dy CSS px（直式捲動 viewer）；給了就不按鍵
  *   --count <k>        每翻一次要等幾個 overlay:show（跨頁 2，單頁與直式 1；預設 2）
  *   --timeout <s>      每次最多等幾秒（預設 90）
- * 截圖存成 <audit>\shots\<代號>-<頁序兩位數>.png，<audit> 是 %LOCALAPPDATA%\naruhodo\audit\<最新 trace session>。
+ *   --shots <dir>      截圖存到這個資料夾（預設 <data>/audit/<最新 trace session>/shots；check-site 傳自己的資料夾）
+ * 截圖檔名是 <代號>-<頁序兩位數>.png。<data> 是 scripts/debug-provision.ts 的 dataDir()。
  * 逾時那一行會附上 debug:summary 從翻頁那行之後的最後幾筆，看停在哪一層。
  * 不翻頁的網站差異（要先點掉的對話框、跨頁裡的廣告頁）都不在這裡處理：迴圈跑完逐頁看截圖。
  */
@@ -37,7 +38,7 @@ const tool = (file: string, ...rest: string[]): { ok: boolean; out: string } => 
 /** trace.ts session 印三行：名稱、資料夾、「n 行」。 */
 const [session, sessionDir] = node('trace.ts', 'session').split('\n');
 const lines = () => Number(node('trace.ts', 'session').split('\n')[2]!.match(/\d+/)![0]);
-const shots = join(dirname(dirname(sessionDir!)), 'audit', session!, 'shots');
+const shots = option('--shots') ?? join(dirname(dirname(sessionDir!)), 'audit', session!, 'shots');
 mkdirSync(shots, { recursive: true });
 
 for (let page = Number(from); page <= Number(to); page++) {
