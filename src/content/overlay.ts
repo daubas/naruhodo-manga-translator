@@ -519,13 +519,22 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
     if (entry.host.style.visibility === visibility) return;
     if (!capturing)
       trace('overlay:anchorVisibility', { pageHashes: [...entry.layers.values()].map((layer) => layer.pageHash), shown: visibility === 'visible' });
-    // anchor 被藏起來（不是截圖時藏 host）：再出現時上面可能已經換頁了，canvas 重畫沒有 src 可看（#276）。
-    // 譯文先藏著，等截圖確認（confirm）或新的譯文到（show）。學習時譯文本來就不顯示，不用等。
-    if (!capturing && visibility === 'hidden' && entry.layers.size > 0 && pageMode !== 'learn') entry.host.dataset.unverified = '';
+    // anchor 被藏起來（不是截圖時藏 host）：再出現時上面可能已經換頁了，canvas 重畫沒有 src 可看（#276）
+    if (!capturing && visibility === 'hidden') markUnverified(entry);
     entry.host.style.visibility = visibility;
     // anchor 藏起來才收掉 hover。截圖時藏 host 只是暫時的：hover 留著，截完 host 顯示回來 tooltip 跟著回來，
     // 滑鼠停著不動也一樣（#356）；收掉的話要等下一次 pointermove 才會再出現
     if (!capturing && visibility === 'hidden' && hovered && [...entry.layers.values()].includes(hovered.layer)) setHovered(undefined);
+  }
+
+  /**
+   * anchor 上可能已經換頁、canvas 重畫又沒有 src 可看（#276、#393）：譯文先藏著，等截圖確認（confirm）或新的譯文到（show）。
+   * 學習時譯文本來就不顯示，不用等。回傳有沒有標。
+   */
+  function markUnverified(entry: Entry): boolean {
+    if (entry.layers.size === 0 || pageMode === 'learn') return false;
+    entry.host.dataset.unverified = '';
+    return true;
   }
 
   /** host 插回 anchor 後面；父元素是 static 就改成 relative（唯一碰主頁面樣式的地方）。 */
@@ -553,10 +562,8 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
     }
     if (entry.host.isConnected && entry.host.previousElementSibling === entry.anchor) return;
     const moved = entry.host.isConnected;
-    // anchor 被網站搬到別處（Canvas Site 在 DOM 裡搬 canvas 重用，#393）：搬去的地方可能已經畫成別頁，canvas 重畫沒有
-    // src 可看。跟 anchor 被藏起來一樣（#276），譯文先藏著等截圖確認（confirm）或新的譯文到（show）
-    const unverify = moved && entry.layers.size > 0 && pageMode !== 'learn';
-    if (unverify) entry.host.dataset.unverified = '';
+    // anchor 被網站搬到別處（Canvas Site 在 DOM 裡搬 canvas 重用，#393）：搬去的地方可能已經畫成別頁，跟 anchor 被藏起來一樣
+    const unverify = moved && markUnverified(entry);
     trace('overlay:reattach', { pageHashes: pageHashes(), reason: moved ? 'host 被移到別處' : 'host 被移除', ...(unverify ? { unverified: true } : {}) });
     attach(entry);
     place(entry);

@@ -219,6 +219,8 @@ test.describe('兩張 canvas 輪流用（#276）', () => {
   });
 });
 
+// 「確認／拿掉哪幾頁」的規則在 overlay-sync、scan 的 unit；這裡驗 unit 抓不到的接線：真的 DOM 搬動觸發 MutationObserver 的
+// reattach、譯文當下藏起，真的截圖帶著 unverified 回到 SW，再把確認送回 content script 讓譯文顯示回來
 test.describe('網站在 DOM 裡搬動 canvas 重用（#393）', () => {
   // 同 #276：只放慢 p01 的 OCR，看得出舊譯文是先藏起來、不是被新譯文蓋掉
   test.use({ fakeOcrDelayMs: 1500, fakeOcrSlowPages: ['p01-basic'] });
