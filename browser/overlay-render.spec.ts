@@ -191,39 +191,18 @@ test.describe('覆蓋渲染（ground truth）', () => {
     });
   });
 
-  test('Page 放在 direction: rtl 的容器裡（右翻左 viewer）：直書句尾的「！」還是在句尾，不被 bidi 排到句首', async ({ context, extensionId }) => {
+  test('Page 放在 direction: rtl 的容器裡（右翻左 viewer）：譯文不繼承 rtl，直書句尾的標點不被 bidi 排到句首', async ({ context, extensionId }) => {
     const page = await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/test-overlay.html`);
-    // `all: initial` 不重設 direction 與 unicode-bidi，host 會繼承網站的 rtl
+    // `all: initial` 不重設 direction 與 unicode-bidi，host 會繼承網站的 rtl。
+    // 斷言 direction 本身：字形量到的位置跟字型有關，CI 與本機排出來的欄不同
     await page.evaluate(() => (document.body.dir = 'rtl'));
-    const pages = groundTruthPageTexts('p01-basic').map(({ sub, text }) => ({
-      sub,
-      text: { ...text, balloons: text.balloons.map((b) => (b.id === 't1' ? { ...b, 譯文: '早安！' } : b)) },
-    }));
-    await render(page, 'p01-basic', 880, pages);
-    const tops = await page.evaluate(() => {
+    await render(page, 'p01-basic', 880);
+    const direction = await page.evaluate(() => {
       const host = document.querySelector('[data-naruhodo-overlay]')!;
-      const tx = host.shadowRoot!.querySelector<HTMLElement>('[data-balloon-id="t1"]')!;
-      const walker = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT);
-      const rect = (char: string) => {
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const i = node.textContent!.indexOf(char);
-          if (i < 0) continue;
-          const range = document.createRange();
-          range.setStart(node, i);
-          range.setEnd(node, i + 1);
-          walker.currentNode = tx;
-          const r = range.getBoundingClientRect();
-          return { left: r.left, top: r.top };
-        }
-        throw new Error(`no ${char}`);
-      };
-      return { first: rect('早'), bang: rect('！') };
+      return getComputedStyle(host.shadowRoot!.querySelector('[data-balloon-id="t1"]')!).direction;
     });
-    // 直書的閱讀順序：同一欄往下，換欄往左。字型不同時「！」可能換到下一欄
-    const sameColumn = Math.abs(tops.bang.left - tops.first.left) < 1;
-    if (sameColumn) expect(tops.bang.top, '同一欄時「！」在下面').toBeGreaterThan(tops.first.top);
-    else expect(tops.bang.left, '換欄時「！」在左邊的欄').toBeLessThan(tops.first.left);
+    expect(direction).toBe('ltr');
     await page.close();
   });
 
