@@ -2,7 +2,7 @@
 
 每一項都會因網站版面而不同。每部作品都要走完整份清單（「適用時」的項目，該版面沒有就寫「不適用」和原因）。判斷依據：
 
-- **trace**：`npm run debug:summary -- --grep <event>` 或 `trace.jsonl` 那一行的完整記錄。事件與欄位定義在 `grep -rn "trace('" src` 的呼叫處。
+- **trace**：`node .claude/skills/audit-extension/tools/trace.ts check --since <n>` 逐行列出大部分項目要看的值；細節用 `npm run debug:summary -- --grep <event>` 或 `trace.jsonl` 那一行的完整記錄。事件與欄位定義在 `grep -rn "trace('" src` 的呼叫處。
 - **eval**：`npm run debug:eval -- <sw|content|page|panel> -e "<運算式>"`。
 - **截圖**：`cdp.ts shot`，每個 Balloon 都用 `x y w h` 放大來看。
 
@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | A1 | 開啟作品頁，`debug:activate` | trace 依序出現 `activate`、`status`（`active: true`）、`scan`、`candidates`；10 秒內 side panel 顯示 停止 | `src/background/index.ts` |
 | A2 | 啟動前先捲動、翻頁，之後才啟動 | 啟動前沒有任何 `ctx: content` 的記錄 | — |
-| A3 | 按 side panel 標題列的 停止（`npm run debug:eval -- panel -e "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('停止')).click()"`；`debug:activate` 不會切換開關） | `status`（`active: false`），接著 `content:stop` 的 `overlaysLeft: 0` | `src/content/index.ts` |
+| A3 | 按 side panel 標題列的 停止（`npm run debug:eval -- panel --url tabId=<N> -e "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('停止')).click()"`，`<N>` 是 `debug:activate` 印出的分頁 id；開過不只一個分頁時有好幾個 side panel，不指定會按到別的。`debug:activate` 不會切換開關） | `status`（`active: false`），接著 `content:stop` 的 `overlaysLeft: 0` | `src/content/index.ts` |
 | A4 | 停止後翻頁 | 沒有新的 `pageTurn`、`scan`、`capture`；截圖跟沒裝外掛時一樣 | `src/content/page-turn.ts` |
 | A5 | 啟動中重新整理分頁，等 10 秒 | 同 origin 會重新注入：出現新的 `capture` 和 `overlay:show`（debug build 不會收回 `activeTab`，真正的授權路徑見 U1） | `src/background/index.ts` |
 | A6 | 在網站的首頁或目錄頁（很多縮圖）啟動 | `candidates` 是空的或全部在 `small`／`rejected`；沒有 `translate:request` | `src/content/page-candidates.ts` |
@@ -38,7 +38,7 @@
 | # | 操作 | 通過條件 | 規則 |
 | --- | --- | --- | --- |
 | C1 | 用網站本來的方式往後翻 6 頁以上（按鍵、點擊、捲動、網站自己的按鈕各試一種），每頁等到譯文出現 | 每次翻頁都有 `pageTurn`（記下 `reasons`）、`scan`、`capture`、`crop`；每個新 Page 都有 `cache:miss`、`analyze:done`、`translate:done`、`overlay:show` | `src/content/page-turn.ts` |
-| C2 | 連續快速翻 3 頁再停下來 | 被跳過的頁在 `job` 裡是 `drop`，或是做完但沒有顯示；停下來的那一頁優先 `start` | `src/background/transcribe.ts` |
+| C2 | 連續快速翻 3 頁再停下來（間隔要比網站的翻頁動畫長：動畫中的按鍵常被網站忽略。用 `pageTurn` 的次數確認真的翻了 3 頁） | 被跳過的頁在 `job` 裡是 `drop`，或是做完但沒有顯示；停下來的那一頁優先 `start` | `src/background/transcribe.ts` |
 | C3 | 往回翻到已經翻過的頁 | `cache:hit`，或是同一個分頁直接認得；沒有新的 `translate:request` | — |
 | C4 | Page 還在翻頁動畫或捲動時就截圖（一直捲動或連按） | 允許 `scan:layoutChanged` 重試；停下來之後最後一次 `crop` 跟畫面一致 | `src/background/scan.ts` |
 | C5 | 整個過程 | `capture` 的間隔一秒不超過 2 次；沒有 `scan:gaveUp`；`scan:notPainted`、`scan:staleFrame` 只是偶爾出現，之後有重試成功 | `src/background/scan.ts` |
@@ -73,7 +73,7 @@
 
 | # | 操作 | 通過條件 |
 | --- | --- | --- |
-| G1 | 整個過程 | `debug:summary` 的 event counts 沒有 `console-error`、`exception`、`analyze:error`、`translate:error` |
+| G1 | 整個過程 | `debug:summary` 的 event counts 沒有 `console-error`、`exception`、`analyze:error`、`translate:error`；`seriesGuess:error`、`notes:error` 若有，在 report 寫出行號和錯誤訊息（`trace.ts check` 最後一行會列出這六種） |
 
 ## 使用者動手
 

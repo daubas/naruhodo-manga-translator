@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 開始前先讀 [docs/agents/real-site-debugging.md](../../../docs/agents/real-site-debugging.md)，裡面有 debug Chrome 的操作方式、啟動方法和 trace 的讀法。用語照 `GLOSSARY.md`。
 
-工具沿用 `audit-extension` 的：`node .claude/skills/audit-extension/tools/<cdp|trace|turn>.ts`。`cdp.ts` 負責開分頁、翻頁、hover、截圖和讀 side panel；`trace.ts` 負責查 session 和等事件；`turn.ts` 連續翻頁並截圖。每個工具的用法寫在檔案開頭。
+工具沿用 `audit-extension` 的：`node .claude/skills/audit-extension/tools/<cdp|trace|turn>.ts`。`cdp.ts` 負責開分頁、翻頁、hover、截圖和讀 side panel；`trace.ts` 負責查 session、等事件，`trace.ts check --since <n>` 逐行列出清單要看的證據（翻頁、候選、crop、job、快取、truncated、skipped），最後印 C5、D2、用掉的 Translated Pages 和 G1 的錯誤事件；`turn.ts` 連續翻頁並截圖。每個工具的用法寫在檔案開頭。
 
 ## 資料夾
 
@@ -61,7 +61,9 @@ disable-model-invocation: true
 
 ### 3. 走清單
 
-每部作品開一個新分頁，然後跑 `npm run debug:activate -- --url <urlPart>`。先摸清楚怎麼翻頁，再照 [checklist.md](checklist.md) 從 A 走到 G。前一兩頁手動翻；之後改用 `turn.ts`，並加上 `--shots <data>/site-check/<session>/shots`。每部作品至少要讀到：封面或第一頁、6 頁正文、往回翻一次、改一次視窗大小。
+每部作品用 `cdp.ts open` 開一個新分頁，不要用 `cdp.ts nav` 把舊分頁換成別部作品：同一部作品開在兩個分頁、或是首頁分頁還開著時，`--url` 很容易同時比對到好幾個分頁（首頁網址是作品頁的前綴）。好幾個都符合時工具會報錯並列出它們，改給完整網址或更長的一段。然後跑 `npm run debug:activate -- --url <urlPart>`。先摸清楚怎麼翻頁，再照 [checklist.md](checklist.md) 從 A 走到 G。前一兩頁手動翻；之後改用 `turn.ts`，並加上 `--shots <data>/site-check/<session>/shots`。每部作品至少要讀到：封面或第一頁、6 頁正文、往回翻一次、改一次視窗大小。每走完一段，跑 `trace.ts check --since <這段開始的行號>` 取證據。
+
+很多網站會記住上次讀到哪裡：同一部作品重新打開或重新整理，可能從後面還沒翻過的頁接著顯示，不是從封面開始。要讀已經翻過的頁（例如 C3、重驗），先確認畫面上的頁是哪一頁；啟動後第一筆 `crop` 是 `cache:miss` 就是新頁，會花預算。
 
 每一項都當場在 `report.md` 寫一行：項目編號、作品代號、**通過**／**不通過**／**不適用**、證據（trace 行號 `L<n>`、截圖路徑）。不通過的項目，接著找出是哪一條規則判斷錯了：讀「規則」欄指到的檔案，跟 trace 裡的實際數值對照。
 

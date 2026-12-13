@@ -13,10 +13,13 @@
  *   panel shot <out.png> [--tab N]         截 side panel
  *   panel reload [--tab N]                 重新載入 side panel，印出 5 秒內的例外與 console，再印畫面文字
  *   開著不只一個 side panel 時用 --tab 指定 tabId（debug:activate 會印出來）。
+ * urlPart 挑分頁：好幾個分頁都含它時，挑 url 完全相同的那個，沒有就報錯並列出它們（首頁網址是作品頁的前綴）。
+ * 操作分頁的指令（nav、shot、key、click、hover、wheel、size）都會先把分頁切到前景：外掛只截作用中分頁。
  * 在頁面裡執行程式用 npm run debug:eval -- page --url <urlPart> -e "<運算式>"。
  */
 import { writeFileSync } from 'node:fs';
 import { connectCdp, type Cdp } from '../../../../scripts/debug-cdp.ts';
+import { pickByUrl } from '../../../../scripts/debug-targets.ts';
 
 const PORT = 9222;
 const KEY_CODES: Record<string, number> = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Space: 32, PageDown: 34 };
@@ -33,14 +36,18 @@ async function pages(cdp: Cdp): Promise<PageTarget[]> {
 
 async function pick(cdp: Cdp, urlPart: string): Promise<PageTarget> {
   const all = await pages(cdp);
-  const target = all.find((t) => t.url.includes(urlPart));
+  const target = pickByUrl(all, urlPart);
   if (target === undefined) throw new Error(`找不到 url 含 ${urlPart} 的分頁：\n${all.map((t) => t.url).join('\n')}`);
   return target;
 }
 
-/** 接上分頁，回傳之後送指令要帶的 sessionId。 */
+/**
+ * 接上分頁並切到前景，回傳之後送指令要帶的 sessionId。外掛只截作用中分頁（背景分頁只有 scan:notActiveTab），
+ * 背景分頁也不畫新的 frame，所以每個操作分頁的指令都先切到前景。
+ */
 async function attach(cdp: Cdp, urlPart: string): Promise<{ target: PageTarget; sessionId: string }> {
   const target = await pick(cdp, urlPart);
+  await cdp.send('Target.activateTarget', { targetId: target.targetId });
   const { sessionId } = (await cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: true })) as { sessionId: string };
   return { target, sessionId };
 }
@@ -119,9 +126,7 @@ async function run(cdp: Cdp, [cmd, ...args]: string[]): Promise<string> {
       return 'ok';
     }
     case 'shot': {
-      const { target, sessionId } = await attach(cdp, urlPart);
-      // 背景分頁不會畫新的 frame，截圖會卡住
-      await cdp.send('Target.activateTarget', { targetId: target.targetId });
+      const { sessionId } = await attach(cdp, urlPart);
       const [x, y, width, height] = args.slice(2, 6).map(Number);
       const clip = width === undefined ? undefined : { x, y, width, height, scale: 2 };
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}) }, sessionId);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildExpression, candidateTargets, isOurExtension, panelTarget, pickMangaTab, type ChromeTab, type TargetInfo } from './debug-targets.ts';
+import { buildExpression, candidateTargets, isOurExtension, panelTarget, pickByUrl, pickMangaTab, type ChromeTab, type TargetInfo } from './debug-targets.ts';
 
 const target = (type: string, url: string): TargetInfo => ({ id: url, type, url, webSocketDebuggerUrl: `ws://127.0.0.1:9222/devtools/${type}/${url}` });
 
@@ -96,13 +96,43 @@ describe('pickMangaTab', () => {
     expect(pickMangaTab(tabs, 30)).toBeUndefined();
   });
 
-  it('給了 url：第一個 url 含這段字的網頁分頁，不管是不是作用中', () => {
+  it('給了 url：url 含這段字的網頁分頁，不管是不是作用中', () => {
     expect(pickMangaTab(tabs, 20, 'manga.example')?.id).toBe(2);
     expect(pickMangaTab(tabs, 20, 'extensions')).toBeUndefined();
   });
 
+  it('給了 url、好幾個分頁都含它：不猜，報錯並列出每個分頁', () => {
+    const site = [
+      { id: 5, url: 'https://manga.example/', active: false, windowId: 20 },
+      { id: 6, url: 'https://manga.example/episode/2', active: true, windowId: 20 },
+    ];
+    expect(() => pickMangaTab(site, 20, 'manga.example')).toThrow(/https:\/\/manga\.example\/\n.*episode\/2/s);
+  });
+
+  it('給了 url、好幾個分頁都含它，但有一個的 url 完全相同：挑那一個（首頁的網址是作品頁的前綴）', () => {
+    const site = [
+      { id: 5, url: 'https://manga.example/episode/2', active: true, windowId: 20 },
+      { id: 6, url: 'https://manga.example/', active: false, windowId: 20 },
+    ];
+    expect(pickMangaTab(site, 20, 'https://manga.example/')?.id).toBe(6);
+  });
+
   it('沒有網頁分頁就回傳 undefined', () => {
     expect(pickMangaTab([tabs[3]!], 30)).toBeUndefined();
+  });
+});
+
+describe('pickByUrl', () => {
+  const tabs = [{ url: 'https://manga.example/episode/2' }, { url: 'https://manga.example/' }, { url: 'https://other.example/' }];
+
+  it('只有一個含這段字的：就是它；沒有：undefined', () => {
+    expect(pickByUrl(tabs, 'episode/2')).toBe(tabs[0]);
+    expect(pickByUrl(tabs, 'missing')).toBeUndefined();
+  });
+
+  it('好幾個都含它：挑 url 完全相同的，沒有就報錯', () => {
+    expect(pickByUrl(tabs, 'https://manga.example/')).toBe(tabs[1]);
+    expect(() => pickByUrl(tabs, 'manga.example')).toThrow('好幾個分頁');
   });
 });
 
