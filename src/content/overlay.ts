@@ -32,7 +32,7 @@ import { createTrace } from '../shared/trace.ts';
 import { hoverAid } from './hover-aid.ts';
 import { headingToward, HOVER_DWELL_MS, type Point } from './hover-intent.ts';
 import { loadPunctuationFont, PUNCTUATION_FAMILY } from '../shared/punctuation-face.ts';
-import { eraseFill, estimateFontPx, estimateOriginalLines, fitText, isVertical, layerTransform, layoutText, looseTextRegions, minLayerFontPx, pageSize, ratioToBox, separateRegions, textRegions, verticalize, type Box } from './overlay-layout.ts';
+import { eraseFill, estimateFontPx, estimateOriginalLines, fitText, isVertical, layerTransform, layoutText, looseTextRegions, minLayerFontPx, overflowToFit, pageSize, ratioToBox, separateRegions, textRegions, verticalize, type Box } from './overlay-layout.ts';
 
 /**
  * 元素看得到（自己與祖先都不是 display:none、visibility 不是 hidden）。輪流用好幾張疊在一起的 img 的閱讀器
@@ -119,7 +119,8 @@ const STYLE = `${TOKENS}
 .tx .r { text-orientation: upright; }
 .tx > span { white-space: nowrap; }
 .tx[data-wrap] > span { white-space: normal; }
-.tx[data-fit="3"] { align-items: flex-start; justify-content: flex-start; }
+/* 溢出 Balloon（#388）：自己帶底色蓋住底下的原圖；四周的留白用 box-shadow 畫，不佔排版空間（量溢出時看的是 client 尺寸） */
+.tx[data-fit="3"] { background: var(--tx-bg); box-shadow: 0 0 0 0.15em var(--tx-bg); border-radius: 0.3em; }
 .tx.ol { -webkit-text-stroke-width: ${LOOSE_STROKE_EM}em; paint-order: stroke fill; }
 :host([data-page-mode="learn"]) .er, :host([data-page-mode="learn"]) .tx { visibility: hidden; }
 /* tooltip 放在 top layer（popover，#379）：網站自己疊在漫畫上的透明翻頁區（z-index 比 host 高）蓋不住它，朗讀鈕才點得到。
@@ -795,6 +796,7 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
       box.className = `tx${vertical ? ' v' : ''}`;
       const [ink, stroke] = luminance < 128 ? ['#fff', '#111'] : ['#111', '#fff'];
       box.style.color = ink;
+      box.style.setProperty('--tx-bg', `rgb(${luminance}, ${luminance}, ${luminance})`);
       if (kind === 'loose') {
         box.classList.add('ol');
         box.dataset.looseId = line.id;
@@ -875,6 +877,8 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
         box.dataset.wrap = '';
         result = { lines: result.lines, ...fitText(target, regions, minLayerPx, startSizes[i]) };
       }
+      // 自動換行也放不下才溢出 Balloon（#388）
+      if (result.overflowed) result = { ...result, region: overflowToFit(target, regions.fit2, result.size, { x: 0, y: 0, w: size.width, h: size.height }) };
       box.dataset.fit = String(result.stage);
       if (__DEBUG__) {
         // 填充率＝譯文實際佔的面積 ÷ 文字框面積；renderedLines 是畫面上實際排出的行數（#81 的評估指標）
@@ -988,7 +992,7 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
   }
 
   /**
-   * tooltip：原文＋ルビ＋譯文（全文，第 3 階截斷的也看得到）。學習時譯文藏在「譯」區塊後面，
+   * tooltip：原文＋ルビ＋譯文（全文）。學習時譯文藏在「譯」區塊後面，
    * 滑進區塊才揭露；每次顯示都重新藏起來。
    */
   function showTooltip(layer: PageLayer, line: HoverLine): void {

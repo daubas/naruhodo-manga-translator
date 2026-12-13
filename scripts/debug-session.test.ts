@@ -101,12 +101,12 @@ describe('summarize', () => {
     expect(line).toContain('sw crop {"ms":204,"pages":["a1:7051856d"]}');
   });
 
-  it('overlay:show 的 fits 只列數量與有沒有被截斷', () => {
+  it('overlay:show 的 fits 只列數量與有沒有溢出 Balloon', () => {
     const [line] = summarize([
-      { ctx: 'content', event: 'overlay:show', at: 0, data: { pageHash: hash, fits: [{ id: 'b1', truncated: false, region: rect }, { id: 'b2', truncated: true }] } },
+      { ctx: 'content', event: 'overlay:show', at: 0, data: { pageHash: hash, fits: [{ id: 'b1', overflowed: false, region: rect }, { id: 'b2', overflowed: true }] } },
     ]);
 
-    expect(line).toContain('content overlay:show {"pageHash":"7051856d","fits":{"count":2,"truncated":true}}');
+    expect(line).toContain('content overlay:show {"pageHash":"7051856d","fits":{"count":2,"overflowed":true}}');
   });
 
   it('不列圖片路徑', () => {

@@ -328,7 +328,8 @@ test.describe('覆蓋渲染（ground truth）', () => {
     });
   });
 
-  test('譯文太長時截斷，字級仍不小於畫面 9px，滑過時 tooltip 顯示原文＋ルビ＋譯文全文', async ({ context, extensionId }) => {
+  // unit 測不到的：真的 DOM 量到的溢出（量的是 client 尺寸，溢出的留白用 box-shadow 才不會被量進去）與底色
+  test('譯文太長時溢出 Balloon、整句看得到且有底色，字級仍不小於畫面 9px，滑過時 tooltip 顯示原文＋ルビ＋譯文全文', async ({ context, extensionId }) => {
     const page = await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/test-overlay.html`);
     const pages = groundTruthPageTexts('p01-basic').map(({ sub, text }) => ({
@@ -340,13 +341,32 @@ test.describe('覆蓋渲染（ground truth）', () => {
     const texts = await overlayTexts(page);
     console.log('譯文 ×8', texts.map((t) => `${t.id} 第${t.fit}階 ${t.screenFontPx.toFixed(1)}px`).join(' / '));
     for (const text of texts) expect(text.screenFontPx).toBeGreaterThanOrEqual(9 - 0.01);
-    const truncated = texts.find((t) => t.fit === 3);
-    expect(truncated).toBeDefined();
-    const balloon = pages[0]!.text.balloons.find((b) => b.id === truncated!.id)!;
+    const overflowed = texts.find((t) => t.fit === 3);
+    expect(overflowed).toBeDefined();
+    const balloon = pages[0]!.text.balloons.find((b) => b.id === overflowed!.id)!;
+
+    // 譯文框長出 Balloon 外
+    const anchor = await anchorRect(page);
+    const { sub } = pages[0]!;
+    const frame = {
+      x: anchor.x + (sub.x + balloon.balloonBbox.x * sub.w) * anchor.width,
+      y: anchor.y + (sub.y + balloon.balloonBbox.y * sub.h) * anchor.height,
+      w: balloon.balloonBbox.w * sub.w * anchor.width,
+      h: balloon.balloonBbox.h * sub.h * anchor.height,
+    };
+    const { rect } = overflowed!;
+    expect(rect.x < frame.x || rect.y < frame.y || rect.x + rect.width > frame.x + frame.w || rect.y + rect.height > frame.y + frame.h).toBe(true);
+    // 整句排得下、沒有被裁掉，而且自己帶底色
+    const shown = await page.evaluate((id) => {
+      const box = document.querySelector('[data-naruhodo-overlay]')!.shadowRoot!.querySelector<HTMLElement>(`[data-balloon-id="${id}"]`)!;
+      return { clipped: box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1, background: getComputedStyle(box).backgroundColor };
+    }, overflowed!.id);
+    expect(shown.clipped).toBe(false);
+    expect(shown.background).not.toBe('rgba(0, 0, 0, 0)');
 
     const tooltip = page.locator('[data-naruhodo-overlay] .tip');
     await expect(tooltip).toBeHidden();
-    await page.mouse.move(truncated!.rect.x + truncated!.rect.width / 2, truncated!.rect.y + truncated!.rect.height / 2);
+    await page.mouse.move(frame.x + frame.w / 2, frame.y + frame.h / 2);
     await expect(tooltip).toBeVisible();
     await expect(tooltip.locator('.tip-zh')).toHaveText(balloon.譯文);
     // 原文去掉ルビ後就是 ground truth 原文
