@@ -109,6 +109,7 @@ if (!globalThis.__naruhodo) {
       const reason = stacked.has(i) ? 'covered' : judged[i]!.reason;
       if (reason === undefined) {
         const overlaid = overlay.shownPages(element);
+        const unverified = overlay.unverifiedPages(element);
         if (slice) longAnchors.add(element);
         const covered = slice ? overlay.coveredRects(element) : [];
         candidates.push({
@@ -117,6 +118,7 @@ if (!globalThis.__naruhodo) {
           ...(slice ? { visible: slice } : {}),
           ...(covered.length > 0 ? { covered } : {}),
           ...(overlaid.length > 0 ? { overlaid } : {}),
+          ...(unverified.length > 0 ? { unverified } : {}),
           ...(column ? { column } : {}),
         });
       }

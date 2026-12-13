@@ -559,6 +559,26 @@ describe('scan', () => {
       expect(publishedHashes(chrome)).toEqual([NEW_PAGE]);
     });
 
+    // #393：被網站搬到別處（或藏起來又出現，#276）的 anchor，覆蓋層先藏著等確認，截圖裡是原圖。
+    // 拿「帶覆蓋層的樣子」去比一定對不上（overlaid:mismatch），會連別的 Page 的譯文一起藏起來重截一次
+    it('先藏著等確認的覆蓋層（unverified）不拿帶覆蓋層的樣子比：不藏別的 Page 重截，直接用原圖', async () => {
+      const P2: PageCandidate = { anchorId: 'a2', rect: { x: 0, y: 57, width: 430, height: 625 } };
+      const A2 = '7'.repeat(64);
+      const chrome = page(true);
+      chrome.env.candidates = [{ ...P1, overlaid: [CLEAN] }, P2];
+      chrome.env.cleanHash.a2 = A2;
+      chrome.env.overlaidHash.a2 = 'e'.repeat(64);
+      const scanner = createScanner(chrome.deps);
+      await settle(scanner.scan(1));
+      chrome.events.length = 0;
+      chrome.env.candidates = [{ ...P1, overlaid: [CLEAN] }, { ...P2, unverified: [A2] }];
+
+      await settle(scanner.scan(1));
+
+      expect(chrome.events).toEqual(['prepare 1', 'capture', 'restore 1']);
+      expect(publishedHashes(chrome)).toEqual([CLEAN, A2]);
+    });
+
     it('已經記過同一頁（翻回來命中快取、覆蓋層重畫）就不再截', async () => {
       const chrome = page(true);
       const scanner = createScanner(chrome.deps);

@@ -552,7 +552,12 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
       return;
     }
     if (entry.host.isConnected && entry.host.previousElementSibling === entry.anchor) return;
-    trace('overlay:reattach', { pageHashes: pageHashes(), reason: entry.host.isConnected ? 'host 被移到別處' : 'host 被移除' });
+    const moved = entry.host.isConnected;
+    // anchor 被網站搬到別處（Canvas Site 在 DOM 裡搬 canvas 重用，#393）：搬去的地方可能已經畫成別頁，canvas 重畫沒有
+    // src 可看。跟 anchor 被藏起來一樣（#276），譯文先藏著等截圖確認（confirm）或新的譯文到（show）
+    const unverify = moved && entry.layers.size > 0 && pageMode !== 'learn';
+    if (unverify) entry.host.dataset.unverified = '';
+    trace('overlay:reattach', { pageHashes: pageHashes(), reason: moved ? 'host 被移到別處' : 'host 被移除', ...(unverify ? { unverified: true } : {}) });
     attach(entry);
     place(entry);
   }
@@ -1280,10 +1285,22 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
     return ms;
   }
 
-  /** 這個 anchor 上正顯示著覆蓋層的 Page（pageHash）；學習（頁面上沒蓋任何東西）或 host 不在畫面上就是空的。 */
+  /**
+   * 這個 anchor 上正顯示著覆蓋層的 Page（pageHash）；學習（頁面上沒蓋任何東西）、host 不在畫面上、先藏著等截圖確認時
+   * 就是空的（等確認的在 unverifiedPages）。
+   */
   function shownPages(anchor: Element): string[] {
+    return layerPages(anchor, false);
+  }
+
+  /** 這個 anchor 上先藏著等截圖確認的覆蓋層是哪幾頁（PageCandidate.unverified）：截圖裡看不到，不算 shownPages。 */
+  function unverifiedPages(anchor: Element): string[] {
+    return layerPages(anchor, true);
+  }
+
+  function layerPages(anchor: Element, unverified: boolean): string[] {
     const entry = entries.get(anchor as HTMLElement);
-    if (!entry || pageMode === 'learn' || stopped || !entry.host.isConnected) return [];
+    if (!entry || pageMode === 'learn' || stopped || !entry.host.isConnected || ('unverified' in entry.host.dataset) !== unverified) return [];
     return [...entry.layers.values()].map((layer) => layer.pageHash);
   }
 
@@ -1323,7 +1340,7 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
     return changedParents.has(element as HTMLElement);
   }
 
-  return { show, remove, confirm, highlight, setPageMode, setDisplaySettings, setReadAloudAllowed, setPanelOpen, setOutlines, hideForCapture, hideOutlinesForCapture, restoreAfterCapture, shownPages, coveredRects, clear, ownsStyleOf };
+  return { show, remove, confirm, highlight, setPageMode, setDisplaySettings, setReadAloudAllowed, setPanelOpen, setOutlines, hideForCapture, hideOutlinesForCapture, restoreAfterCapture, shownPages, unverifiedPages, coveredRects, clear, ownsStyleOf };
 }
 
 export type Overlay = ReturnType<typeof createOverlay>;

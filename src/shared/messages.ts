@@ -313,6 +313,11 @@ export interface PageCandidate {
   /** 這個 anchor 上正顯示著覆蓋層的 Page（pageHash）；沒有覆蓋層時省略。 */
   overlaid?: string[];
   /**
+   * 這個 anchor 上掛著、但先藏著等截圖確認的覆蓋層的 Page（anchor 被藏起來又出現（#276）、被網站搬到別處（#393））。
+   * 截圖裡看不到它們，所以不算 overlaid（不拿「帶覆蓋層的樣子」比）；截圖認出還是同一頁就確認、換了就拿掉。沒有時省略。
+   */
+  unverified?: string[];
+  /**
    * 直式排版的一串（#282：上下緊貼、同寬、同 x、在同一個捲動範圍裡的 img／canvas）裡的一個才有。
    * 這種候選一律有 visible（自己看得到的那一截），辨識時以整串看得到的範圍為單位，跨元素交界的框照常收。
    */
