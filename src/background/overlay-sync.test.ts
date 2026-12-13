@@ -182,6 +182,35 @@ describe('overlay sync', () => {
       expect(confirmed).toEqual([]);
     });
 
+    // #393：先藏著等確認的層截圖裡看不到，不算 overlaid（截圖才不會拿「帶覆蓋層的樣子」去比），但照樣要確認或拿掉
+    it('先藏著等確認的層（unverified）換了頁：拿掉', () => {
+      const { sync, removed, confirmed } = setup();
+
+      sync.captured(1, [{ ...page('a1', { state: 'analyzing' }, NEW_RIGHT), unverified: [OLD_RIGHT] }]);
+
+      expect(removed).toEqual([{ tabId: 1, anchorId: 'a1', pageHashes: [OLD_RIGHT] }]);
+      expect(confirmed).toEqual([]);
+    });
+
+    it('先藏著等確認的層（unverified）還是同一頁：確認', () => {
+      const { sync, removed, confirmed } = setup();
+
+      sync.captured(1, [{ ...page('a1', done), unverified: ['0'.repeat(64)] }]);
+
+      expect(removed).toEqual([]);
+      expect(confirmed).toEqual([{ tabId: 1, anchorId: 'a1' }]);
+    });
+
+    it('先藏著等確認的同一頁不算已經不在：確認前不重送', () => {
+      const { sync, shown } = setup();
+
+      sync.publish(1, [page('a1', done)]);
+      sync.captured(1, [{ ...page('a1', done), unverified: ['0'.repeat(64)] }]);
+      sync.publish(1, [page('a1', done)]);
+
+      expect(shown).toHaveLength(1);
+    });
+
     it('拿掉之後同一頁換回這個 anchor：再送一次', () => {
       const { sync, shown } = setup();
 

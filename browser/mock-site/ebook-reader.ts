@@ -15,6 +15,9 @@
  * 藏起來的那張保留舊的 `src`、留在原地（真實的電子書閱讀器實測）。
  * `canvas=1`（搭配 `buffers`）：輪流用的是 `<canvas>`，新畫面直接畫進下一張 canvas、再切 `visibility`。
  * canvas 重畫沒有 `src` 可以看，外掛只能從截圖知道上面換頁了（#276，真實的電子書閱讀器實測是兩張 canvas 輪流）。
+ * `move=1`（搭配 `canvas=1`、`buffers=2`）：不切 `visibility`，改成在 DOM 裡搬 canvas（#393，真實的 Canvas Site
+ * 橫式 viewer 實測）。兩個並排的槽：`#slot0` 在畫面上、`#slot1` 在畫面右邊外面；新畫面畫進畫面外那張，
+ * 再把兩張 canvas 對調搬進對方的槽。canvas 一直是可見的，只是位置換了。
  */
 export const READER_VIEWS = ['p07-spread', 'p08-action', 'p01-basic'] as const;
 
@@ -31,6 +34,9 @@ export function ebookReaderPage(): string {
   #zoom.buffered { position: relative; }
   #zoom > img, #zoom > canvas { display: block; width: 100vw; height: 100vh; pointer-events: none; }
   #zoom.buffered > img, #zoom.buffered > canvas { position: absolute; left: 0; top: 0; }
+  .slot { position: absolute; top: 0; left: 0; }
+  #slot1 { left: 100vw; }
+  .slot > canvas { display: block; width: 100vw; height: 100vh; pointer-events: none; }
   #tap { position: absolute; inset: 0; }
   #chrome.hidden { display: none; }
   #chrome.fading { opacity: 0.5; }
@@ -77,6 +83,9 @@ export function ebookReaderPage(): string {
   if (canvasMode) buffers[0].replaceWith((buffers[0] = document.createElement('canvas')));
   for (let i = 1; i < Number(params.get('buffers') ?? 1); i++) buffers.push(zoom.appendChild(document.createElement(canvasMode ? 'canvas' : 'img')));
   zoom.classList.toggle('buffered', buffers.length > 1);
+  const moveMode = canvasMode && params.get('move') === '1';
+  const slots = moveMode ? [0, 1].map((i) => Object.assign(zoom.appendChild(document.createElement('div')), { id: 'slot' + i, className: 'slot' })) : [];
+  slots.forEach((slot, i) => slot.append(buffers[i]));
   let shown = 0;
   let index = 0;
   const sources = Promise.all(views.map((id) => new Promise((resolve, reject) => {
@@ -100,7 +109,12 @@ export function ebookReaderPage(): string {
     ctx.drawImage(source, Math.floor((canvas.width - w) / 2), Math.floor((canvas.height - h) / 2), w, h);
     const show = (next) => {
       shown = next;
-      buffers.forEach((b, i) => { b.style.visibility = i === shown ? 'visible' : 'hidden'; });
+      if (moveMode) {
+        // 畫好的那張搬進畫面上的槽，原本在畫面上的那張搬到畫面外
+        const old = slots[0].firstElementChild;
+        slots[0].append(buffers[shown]);
+        if (old && old !== buffers[shown]) slots[1].append(old);
+      } else buffers.forEach((b, i) => { b.style.visibility = i === shown ? 'visible' : 'hidden'; });
       document.body.dataset.pageIndex = String(index);
       document.body.dataset.ready = 'true';
     };

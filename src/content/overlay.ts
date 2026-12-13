@@ -519,13 +519,22 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
     if (entry.host.style.visibility === visibility) return;
     if (!capturing)
       trace('overlay:anchorVisibility', { pageHashes: [...entry.layers.values()].map((layer) => layer.pageHash), shown: visibility === 'visible' });
-    // anchor 被藏起來（不是截圖時藏 host）：再出現時上面可能已經換頁了，canvas 重畫沒有 src 可看（#276）。
-    // 譯文先藏著，等截圖確認（confirm）或新的譯文到（show）。學習時譯文本來就不顯示，不用等。
-    if (!capturing && visibility === 'hidden' && entry.layers.size > 0 && pageMode !== 'learn') entry.host.dataset.unverified = '';
+    // anchor 被藏起來（不是截圖時藏 host）：再出現時上面可能已經換頁了，canvas 重畫沒有 src 可看（#276）
+    if (!capturing && visibility === 'hidden') markUnverified(entry);
     entry.host.style.visibility = visibility;
     // anchor 藏起來才收掉 hover。截圖時藏 host 只是暫時的：hover 留著，截完 host 顯示回來 tooltip 跟著回來，
     // 滑鼠停著不動也一樣（#356）；收掉的話要等下一次 pointermove 才會再出現
     if (!capturing && visibility === 'hidden' && hovered && [...entry.layers.values()].includes(hovered.layer)) setHovered(undefined);
+  }
+
+  /**
+   * anchor 上可能已經換頁、canvas 重畫又沒有 src 可看（#276、#393）：譯文先藏著，等截圖確認（confirm）或新的譯文到（show）。
+   * 學習時譯文本來就不顯示，不用等。回傳有沒有標。
+   */
+  function markUnverified(entry: Entry): boolean {
+    if (entry.layers.size === 0 || pageMode === 'learn') return false;
+    entry.host.dataset.unverified = '';
+    return true;
   }
 
   /** host 插回 anchor 後面；父元素是 static 就改成 relative（唯一碰主頁面樣式的地方）。 */
@@ -552,7 +561,10 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
       return;
     }
     if (entry.host.isConnected && entry.host.previousElementSibling === entry.anchor) return;
-    trace('overlay:reattach', { pageHashes: pageHashes(), reason: entry.host.isConnected ? 'host 被移到別處' : 'host 被移除' });
+    const moved = entry.host.isConnected;
+    // anchor 被網站搬到別處（Canvas Site 在 DOM 裡搬 canvas 重用，#393）：搬去的地方可能已經畫成別頁，跟 anchor 被藏起來一樣
+    const unverify = moved && markUnverified(entry);
+    trace('overlay:reattach', { pageHashes: pageHashes(), reason: moved ? 'host 被移到別處' : 'host 被移除', ...(unverify ? { unverified: true } : {}) });
     attach(entry);
     place(entry);
   }
@@ -1280,10 +1292,22 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
     return ms;
   }
 
-  /** 這個 anchor 上正顯示著覆蓋層的 Page（pageHash）；學習（頁面上沒蓋任何東西）或 host 不在畫面上就是空的。 */
+  /**
+   * 這個 anchor 上正顯示著覆蓋層的 Page（pageHash）；學習（頁面上沒蓋任何東西）、host 不在畫面上、先藏著等截圖確認時
+   * 就是空的（等確認的在 unverifiedPages）。
+   */
   function shownPages(anchor: Element): string[] {
+    return layerPages(anchor, false);
+  }
+
+  /** 這個 anchor 上先藏著等截圖確認的覆蓋層是哪幾頁（PageCandidate.unverified）：截圖裡看不到，不算 shownPages。 */
+  function unverifiedPages(anchor: Element): string[] {
+    return layerPages(anchor, true);
+  }
+
+  function layerPages(anchor: Element, unverified: boolean): string[] {
     const entry = entries.get(anchor as HTMLElement);
-    if (!entry || pageMode === 'learn' || stopped || !entry.host.isConnected) return [];
+    if (!entry || pageMode === 'learn' || stopped || !entry.host.isConnected || ('unverified' in entry.host.dataset) !== unverified) return [];
     return [...entry.layers.values()].map((layer) => layer.pageHash);
   }
 
@@ -1323,7 +1347,7 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
     return changedParents.has(element as HTMLElement);
   }
 
-  return { show, remove, confirm, highlight, setPageMode, setDisplaySettings, setReadAloudAllowed, setPanelOpen, setOutlines, hideForCapture, hideOutlinesForCapture, restoreAfterCapture, shownPages, coveredRects, clear, ownsStyleOf };
+  return { show, remove, confirm, highlight, setPageMode, setDisplaySettings, setReadAloudAllowed, setPanelOpen, setOutlines, hideForCapture, hideOutlinesForCapture, restoreAfterCapture, shownPages, unverifiedPages, coveredRects, clear, ownsStyleOf };
 }
 
 export type Overlay = ReturnType<typeof createOverlay>;

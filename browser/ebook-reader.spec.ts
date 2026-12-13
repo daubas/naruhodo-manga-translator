@@ -29,11 +29,14 @@ function readerOverlay(page: Page): Promise<ReaderOverlay> {
       return { x: r.x, y: r.y, width: r.width, height: r.height };
     };
     // 多張 img／canvas 輪流用時（buffers）取看得到的那張；藏起來的那張上的譯文也要看不到才算
-    const shown = [...document.querySelectorAll<HTMLImageElement | HTMLCanvasElement>('#zoom > img, #zoom > canvas')].find((el) => el.checkVisibility({ visibilityProperty: true }))!;
+    // 在 DOM 裡搬 canvas（move=1）時，畫面上的是 #slot0 裡那張；#slot1 那張在畫面外
+    const shown = [...document.querySelectorAll<HTMLImageElement | HTMLCanvasElement>('#zoom > img, #zoom > canvas, #slot0 > canvas')].find((el) =>
+      el.checkVisibility({ visibilityProperty: true }),
+    )!;
     const img = shown instanceof HTMLCanvasElement ? Object.assign(shown, { naturalWidth: shown.width, naturalHeight: shown.height }) : shown;
     const texts = [...document.querySelectorAll('[data-naruhodo-overlay]')].flatMap((host) =>
       [...host.shadowRoot!.querySelectorAll('[data-balloon-id]')]
-        .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+        .filter((el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().left < innerWidth)
         .map((el) => ({ text: el.textContent ?? '', rect: rectOf(el) })),
     );
     return { texts, img: { ...rectOf(img), naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight } };
@@ -211,6 +214,40 @@ test.describe('兩張 canvas 輪流用（#276）', () => {
     // p07 畫回第一張 canvas，那張上面掛著的就是 p07 的覆蓋層
     await turnTo(page, 'ArrowRight', 0);
     expect((await overlaidTexts(page, 'p07-spread')).length, '截圖確認前就顯示了').toBe(0);
+    await waitForOverlay(page, 'p07-spread');
+    expect(await sw.evaluate(() => globalThis.__translateCalls ?? 0)).toBe(translateCalls);
+  });
+});
+
+// 「確認／拿掉哪幾頁」的規則在 overlay-sync、scan 的 unit；這裡驗 unit 抓不到的接線：真的 DOM 搬動觸發 MutationObserver 的
+// reattach、譯文當下藏起，真的截圖帶著 unverified 回到 SW，再把確認送回 content script 讓譯文顯示回來
+test.describe('網站在 DOM 裡搬動 canvas 重用（#393）', () => {
+  // 同 #276：只放慢 p01 的 OCR，看得出舊譯文是先藏起來、不是被新譯文蓋掉
+  test.use({ fakeOcrDelayMs: 1500, fakeOcrSlowPages: ['p01-basic'] });
+  const url = (base: string) => `${base}?buffers=2&canvas=1&move=1`;
+
+  test('還掛著舊譯文的 canvas 被搬回畫面上、畫成別頁：舊譯文當下就看不到，不等截圖', async ({ context, sw, extensionId, mockSite }) => {
+    const { page } = await activateOnMockSite({ context, sw, extensionId, mockSite, url: url(mockSite.ebookReaderUrl) });
+    await waitForOverlay(page, 'p07-spread');
+    await turnTo(page, 'ArrowLeft', 1);
+    await waitForOverlay(page, 'p08-action');
+
+    // p01 畫進掛著 p07 覆蓋層的那張 canvas，再搬回畫面上
+    await turnTo(page, 'ArrowLeft', 2);
+    expect((await overlaidTexts(page, 'p07-spread')).length, '搬回畫面當下 p07 的譯文還在新頁上').toBe(0);
+    await waitForOverlay(page, 'p01-basic');
+    expect((await overlaidTexts(page, 'p07-spread')).length, 'p01 翻好後 p07 的譯文又出現').toBe(0);
+  });
+
+  test('搬回畫面上的 canvas 還是同一頁：截圖確認後不重翻就顯示', async ({ context, sw, extensionId, mockSite }) => {
+    const { page } = await activateOnMockSite({ context, sw, extensionId, mockSite, url: url(mockSite.ebookReaderUrl) });
+    await waitForOverlay(page, 'p07-spread');
+    await turnTo(page, 'ArrowLeft', 1);
+    await waitForOverlay(page, 'p08-action');
+    const translateCalls = await sw.evaluate(() => globalThis.__translateCalls ?? 0);
+
+    // p07 畫回掛著 p07 覆蓋層的那張 canvas
+    await turnTo(page, 'ArrowRight', 0);
     await waitForOverlay(page, 'p07-spread');
     expect(await sw.evaluate(() => globalThis.__translateCalls ?? 0)).toBe(translateCalls);
   });
