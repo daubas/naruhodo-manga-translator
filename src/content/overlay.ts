@@ -107,7 +107,7 @@ const TOOLTIP_SCREEN_PX = 15;
 
 /** tooltip 與高亮框的顏色、字型取自 design tokens（跟 side panel 同一份，#71）；擦字與譯文的顏色跟著原稿算。 */
 const STYLE = `${TOKENS}
-:host { all: initial; }
+:host { all: initial; direction: ltr; unicode-bidi: isolate; }
 .pl { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
 .er { position: absolute; border-radius: 3px; }
 .er.img { border-radius: 0; }

@@ -191,6 +191,38 @@ test.describe('覆蓋渲染（ground truth）', () => {
     });
   });
 
+  test('Page 放在 direction: rtl 的容器裡（右翻左 viewer）：直書句尾的「！」還是在句尾，不被 bidi 排到句首', async ({ context, extensionId }) => {
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/test-overlay.html`);
+    // `all: initial` 不重設 direction 與 unicode-bidi，host 會繼承網站的 rtl
+    await page.evaluate(() => (document.body.dir = 'rtl'));
+    const pages = groundTruthPageTexts('p01-basic').map(({ sub, text }) => ({
+      sub,
+      text: { ...text, balloons: text.balloons.map((b) => (b.id === 't1' ? { ...b, 譯文: '早安！' } : b)) },
+    }));
+    await render(page, 'p01-basic', 880, pages);
+    const tops = await page.evaluate(() => {
+      const host = document.querySelector('[data-naruhodo-overlay]')!;
+      const tx = host.shadowRoot!.querySelector<HTMLElement>('[data-balloon-id="t1"]')!;
+      const walker = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT);
+      const top = (char: string) => {
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const i = node.textContent!.indexOf(char);
+          if (i < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          walker.currentNode = tx;
+          return range.getBoundingClientRect().top;
+        }
+        throw new Error(`no ${char}`);
+      };
+      return { first: top('早'), bang: top('！') };
+    });
+    expect(tops.bang).toBeGreaterThan(tops.first);
+    await page.close();
+  });
+
   // p09-erase 的三題併成一題（#347）：同一張合成頁的擦除與 Loose Text，每段各開一個分頁
   test('p09-erase：擦除小圖照原樣貼上、Loose Text 原地覆蓋、譯文落在擦除範圍內', async ({ context, extensionId }) => {
     // unit test 驗不到：content script 真的把 PNG data URL 貼在 Page 層的正確位置、縮放跟著 Page 層走
