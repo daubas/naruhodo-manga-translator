@@ -419,12 +419,26 @@ export function layoutText(
   return chosen;
 }
 
-/** anchor 的 offset*（不含 transform；捲動、祖先 transform、overflow 裁切交給瀏覽器自然套用）。 */
+/**
+ * anchor 的 offset*（捲動、祖先 transform、overflow 裁切交給瀏覽器自然套用）。offset* 不含 anchor 自己的 transform：
+ * host 是 anchor 的兄弟，不會跟著它動，所以 anchor 自己的 transform 另外帶進來算（例如 top:50% 再 translateY(-50%) 置中）。
+ */
 export interface AnchorOffset {
   offsetLeft: number;
   offsetTop: number;
   offsetWidth: number;
   offsetHeight: number;
+  transform?: AnchorTransform;
+}
+
+/** anchor 自己的 CSS transform，只收不旋轉、不歪斜的（matrix 的 b、c 是 0）；origin 是 transform-origin（px）。 */
+export interface AnchorTransform {
+  scaleX: number;
+  scaleY: number;
+  translateX: number;
+  translateY: number;
+  originX: number;
+  originY: number;
 }
 
 /** subRect：Page 在 anchor 裡的 0～1 範圍（單頁是整個 anchor，Spread 是一半）。 */
@@ -444,10 +458,18 @@ export function pageSize(intrinsic: { width: number; height: number }, sub: SubR
 
 /** Page 層的 transform：translate(x, y) scale(scaleX, scaleY)，transform-origin 0 0。 */
 export function layerTransform(anchor: AnchorOffset, sub: SubRect, page: { width: number; height: number }) {
+  const t = anchor.transform ?? IDENTITY;
+  // anchor 畫在畫面上的框：origin + scale × (點 − origin) + translate
+  const left = anchor.offsetLeft + t.originX * (1 - t.scaleX) + t.translateX;
+  const top = anchor.offsetTop + t.originY * (1 - t.scaleY) + t.translateY;
+  const width = anchor.offsetWidth * t.scaleX;
+  const height = anchor.offsetHeight * t.scaleY;
   return {
-    x: anchor.offsetLeft + sub.x * anchor.offsetWidth,
-    y: anchor.offsetTop + sub.y * anchor.offsetHeight,
-    scaleX: (sub.w * anchor.offsetWidth) / page.width,
-    scaleY: (sub.h * anchor.offsetHeight) / page.height,
+    x: left + sub.x * width,
+    y: top + sub.y * height,
+    scaleX: (sub.w * width) / page.width,
+    scaleY: (sub.h * height) / page.height,
   };
 }
+
+const IDENTITY: AnchorTransform = { scaleX: 1, scaleY: 1, translateX: 0, translateY: 0, originX: 0, originY: 0 };
