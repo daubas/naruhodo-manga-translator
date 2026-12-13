@@ -92,14 +92,26 @@ export interface ChromeTab {
 const isWebPage = (tab: ChromeTab) => /^https?:/.test(tab.url);
 
 /**
+ * url 含 urlFilter 的那一個（debug:activate、cdp.ts 用 --url 指定分頁）。好幾個都含它時挑 url 完全相同的那個
+ * （首頁的網址是同站每個作品頁的前綴）；沒有完全相同的就丟錯並列出它們，不猜：猜錯會操作到別的分頁。沒有符合的回傳 undefined。
+ */
+export function pickByUrl<T extends { url: string }>(items: readonly T[], urlFilter: string): T | undefined {
+  const matches = items.filter((item) => item.url.includes(urlFilter));
+  if (matches.length <= 1) return matches[0];
+  const exact = matches.find((item) => item.url === urlFilter);
+  if (exact) return exact;
+  throw new Error(`好幾個分頁的 url 含「${urlFilter}」，用更長的一段或完整網址指定：\n${matches.map((item) => item.url).join('\n')}`);
+}
+
+/**
  * debug:panel／debug:activate 要操作的漫畫分頁（scripts/debug-drive.ts）。
- * 給了 urlFilter：第一個 url 含它的網頁分頁。沒給：最後聚焦視窗的作用中分頁；
+ * 給了 urlFilter：見 pickByUrl。沒給：最後聚焦視窗的作用中分頁；
  * 那個視窗沒有網頁（例如剛聚焦的是 side panel 視窗，它也是 normal 視窗）時，只有一個作用中網頁分頁才退回用它；
  * 好幾個就不猜，回傳 undefined，要呼叫端給 urlFilter。
  */
 export function pickMangaTab(tabs: readonly ChromeTab[], lastFocusedWindowId: number | undefined, urlFilter?: string): ChromeTab | undefined {
   const pages = tabs.filter(isWebPage);
-  if (urlFilter !== undefined) return pages.find((tab) => tab.url.includes(urlFilter));
+  if (urlFilter !== undefined) return pickByUrl(pages, urlFilter);
   const active = pages.filter((tab) => tab.active);
   return active.find((tab) => tab.windowId === lastFocusedWindowId) ?? (active.length === 1 ? active[0] : undefined);
 }
