@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breakLines, estimateFontPx, estimateOriginalLines, fitText, isVertical, layerTransform, layoutText, minLayerFontPx, looseTextRegions, pageSize, separateRegions, textRegions, verticalize, type Box } from './overlay-layout.ts';
+import { breakLines, estimateFontPx, estimateOriginalLines, fitText, isVertical, layerTransform, layoutText, minLayerFontPx, looseTextRegions, overflowToFit, pageSize, separateRegions, textRegions, verticalize, type Box } from './overlay-layout.ts';
 
 describe('verticalize（直書前的文字處理）', () => {
   it('半形 !?~, 換成全形', () => {
@@ -270,32 +270,32 @@ describe('fitText（譯文太長的三階段，spec 第 7.4 節）', () => {
   }
 
   it('放得下就用 26px', () => {
-    expect(fitText(target(new Map([[fit1, 40], [fit2, 40]])), { fit1, fit2 }, 0)).toEqual({ stage: 1, size: 26, region: fit1, truncated: false });
+    expect(fitText(target(new Map([[fit1, 40], [fit2, 40]])), { fit1, fit2 }, 0)).toEqual({ stage: 1, size: 26, region: fit1, overflowed: false });
   });
 
   it('有估出原作字級就從那個字級開始（#80）', () => {
-    expect(fitText(target(new Map([[fit1, 60], [fit2, 60]])), { fit1, fit2 }, 0, 54)).toEqual({ stage: 1, size: 54, region: fit1, truncated: false });
-    expect(fitText(target(new Map([[fit1, 40], [fit2, 40]])), { fit1, fit2 }, 0, 54)).toEqual({ stage: 1, size: 40, region: fit1, truncated: false });
+    expect(fitText(target(new Map([[fit1, 60], [fit2, 60]])), { fit1, fit2 }, 0, 54)).toEqual({ stage: 1, size: 54, region: fit1, overflowed: false });
+    expect(fitText(target(new Map([[fit1, 40], [fit2, 40]])), { fit1, fit2 }, 0, 54)).toEqual({ stage: 1, size: 40, region: fit1, overflowed: false });
   });
 
   it('起始字級比該階下限小時，從下限開始', () => {
     const t = target(new Map([[fit1, 40], [fit2, 40]]));
-    expect(fitText(t, { fit1, fit2 }, 0, 10)).toEqual({ stage: 1, size: 14, region: fit1, truncated: false });
+    expect(fitText(t, { fit1, fit2 }, 0, 10)).toEqual({ stage: 1, size: 14, region: fit1, overflowed: false });
     expect(t.applied).toEqual([[fit1, 14]]);
   });
 
   it('第 1 階：在文字框外擴範圍內縮到放得下（最小 14px）', () => {
-    expect(fitText(target(new Map([[fit1, 16], [fit2, 40]])), { fit1, fit2 }, 0)).toEqual({ stage: 1, size: 16, region: fit1, truncated: false });
+    expect(fitText(target(new Map([[fit1, 16], [fit2, 40]])), { fit1, fit2 }, 0)).toEqual({ stage: 1, size: 16, region: fit1, overflowed: false });
   });
 
   it('第 2 階：14px 還放不下就擴到 Balloon 往內 10%，最小 12px', () => {
-    expect(fitText(target(new Map([[fit1, 13], [fit2, 20]])), { fit1, fit2 }, 0)).toEqual({ stage: 2, size: 20, region: fit2, truncated: false });
-    expect(fitText(target(new Map([[fit1, 11], [fit2, 12]])), { fit1, fit2 }, 0)).toEqual({ stage: 2, size: 12, region: fit2, truncated: false });
+    expect(fitText(target(new Map([[fit1, 13], [fit2, 20]])), { fit1, fit2 }, 0)).toEqual({ stage: 2, size: 20, region: fit2, overflowed: false });
+    expect(fitText(target(new Map([[fit1, 11], [fit2, 12]])), { fit1, fit2 }, 0)).toEqual({ stage: 2, size: 12, region: fit2, overflowed: false });
   });
 
-  it('第 3 階：還放不下就 10px 並截斷', () => {
+  it('第 3 階：還放不下就 10px；沒給 Page 邊界時範圍停在 fit2', () => {
     const t = target(new Map([[fit1, 5], [fit2, 5]]));
-    expect(fitText(t, { fit1, fit2 }, 0)).toEqual({ stage: 3, size: 10, region: fit2, truncated: true });
+    expect(fitText(t, { fit1, fit2 }, 0)).toEqual({ stage: 3, size: 10, region: fit2, overflowed: true });
     expect(t.applied.at(-1)).toEqual([fit2, 10]);
   });
 
@@ -303,13 +303,56 @@ describe('fitText（譯文太長的三階段，spec 第 7.4 節）', () => {
     // 顯示倍率 0.5：畫面 9px＝Page 18px
     const min = minLayerFontPx(0.5);
     expect(min).toBe(18);
-    expect(fitText(target(new Map([[fit1, 16], [fit2, 19]])), { fit1, fit2 }, min)).toEqual({ stage: 2, size: 19, region: fit2, truncated: false });
-    expect(fitText(target(new Map([[fit1, 16], [fit2, 16]])), { fit1, fit2 }, min)).toEqual({ stage: 3, size: 18, region: fit2, truncated: true });
+    expect(fitText(target(new Map([[fit1, 16], [fit2, 19]])), { fit1, fit2 }, min)).toEqual({ stage: 2, size: 19, region: fit2, overflowed: false });
+    expect(fitText(target(new Map([[fit1, 16], [fit2, 16]])), { fit1, fit2 }, min)).toEqual({ stage: 3, size: 18, region: fit2, overflowed: true });
+  });
+
+  describe('overflowToFit（第 3 階放不下就溢出 Balloon，不截斷，#388）', () => {
+    // 量自 Canvas Site 跨頁縮小顯示的 trace：fit2 22×51、minLayerPx 19.95，8 字譯文排不下
+    const small: Box = { x: 400, y: 300, w: 22, h: 51 };
+    const page: Box = { x: 0, y: 0, w: 1000, h: 1400 };
+    /** 假的量測：範圍要至少這麼寬、這麼高才放得下。 */
+    const needs = (w: number, h: number) => {
+      let region: Box = small;
+      return {
+        apply(next: Box) {
+          region = next;
+        },
+        overflows: () => region.w < w || region.h < h,
+      };
+    };
+    const center = (b: Box) => [b.x + b.w / 2, b.y + b.h / 2];
+
+    it('以 fit2 的中心為準、長寬等比例放大到放得下', () => {
+      const region = overflowToFit(needs(40, 0), small, 19.95, page);
+      expect(center(region)[0]).toBeCloseTo(411);
+      expect(center(region)[1]).toBeCloseTo(325.5);
+      // 每次長寬各多放大 fit2 的 10%：1.9 倍是第一個夠寬的
+      expect(region.w).toBeCloseTo(41.8);
+      expect(region.h).toBeCloseTo(96.9);
+    });
+
+    it('碰到 Page 邊界就往內推，比 Page 大的那一軸就是整個 Page', () => {
+      const edge: Box = { x: 0, y: 1360, w: 20, h: 40 };
+      const region = overflowToFit(needs(60, 0), edge, 10, page);
+      expect(region).toMatchObject({ x: 0, w: 60 });
+      expect(region.y + region.h).toBe(1400);
+      const tiny = { x: 0, y: 0, w: 50, h: 50 };
+      expect(overflowToFit(needs(80, 0), small, 10, tiny)).toEqual(tiny);
+    });
+
+    it('放得下就不長', () => {
+      expect(overflowToFit(needs(0, 0), small, 10, page)).toEqual(small);
+    });
+
+    it('長到整個 Page 還放不下就停在 Page', () => {
+      expect(overflowToFit(needs(2000, 0), small, 10, page)).toEqual(page);
+    });
   });
 
   it('不是整數的最小字級也會試到', () => {
     const min = minLayerFontPx(0.48); // 18.75
-    expect(fitText(target(new Map([[fit1, 18.75], [fit2, 0]])), { fit1, fit2 }, min)).toEqual({ stage: 1, size: 18.75, region: fit1, truncated: false });
+    expect(fitText(target(new Map([[fit1, 18.75], [fit2, 0]])), { fit1, fit2 }, min)).toEqual({ stage: 1, size: 18.75, region: fit1, overflowed: false });
   });
 });
 
@@ -369,7 +412,7 @@ describe('layoutText（行數和字級一起挑，#129）', () => {
     expect(layoutText(byLineCount({ 2: 24, 3: 26 }), '七天後，你們四個人', 3, regions, 0, 26)).toMatchObject({ lines: ['七天後，', '你們', '四個人'], size: 26 });
   });
 
-  it('截斷的候選排在沒截斷的後面，量完把選中的斷法套回去', () => {
+  it('要溢出的候選排在放得下的後面，量完把選中的斷法套回去', () => {
     const target = byLineCount({ 3: 18 });
     const applied: number[][] = [];
     const setLines = target.setLines;
@@ -377,9 +420,9 @@ describe('layoutText（行數和字級一起挑，#129）', () => {
       applied.push([lines.length]);
       setLines(lines);
     };
-    // 最小字級 18：3 行與截斷的 2 行都是 18px，2 行扣分比較低
+    // 最小字級 18：3 行與要溢出的 2 行都是 18px，2 行扣分比較低
     const result = layoutText(target, '七天後，你們四個人', 3, regions, 18, 26);
-    expect(result).toMatchObject({ lines: ['七天後，', '你們', '四個人'], size: 18, stage: 1, truncated: false });
+    expect(result).toMatchObject({ lines: ['七天後，', '你們', '四個人'], size: 18, stage: 1, overflowed: false });
     expect(applied.at(-1)).toEqual([3]);
     expect(target.overflows()).toBe(false);
   });

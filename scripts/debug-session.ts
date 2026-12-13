@@ -81,8 +81,9 @@ function digest(record: SessionRecord): Record<string, unknown> {
     return { ...(data.ms === undefined ? {} : { ms: data.ms }), pages: pages.map((page) => `${page.anchorId}:${page.pageHash.slice(0, 8)}`) };
   }
   if (record.event === 'overlay:show' && Array.isArray(data.fits)) {
-    const fits = data.fits as { truncated?: boolean }[];
-    return { ...data, fits: { count: fits.length, truncated: fits.some((fit) => fit.truncated === true) } };
+    // truncated：#388 之前錄的 trace（第 3 階截斷）
+    const fits = data.fits as { overflowed?: boolean; truncated?: boolean }[];
+    return { ...data, fits: { count: fits.length, overflowed: fits.some((fit) => fit.overflowed === true || fit.truncated === true) } };
   }
   return data;
 }

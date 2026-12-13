@@ -319,8 +319,24 @@ export interface FitResult {
   stage: 1 | 2 | 3;
   size: number;
   region: Box;
-  /** 第 3 階：放不下的部分截斷，滑過時 tooltip 顯示全文。 */
-  truncated: boolean;
+  /** 第 3 階：fit2 用最小字級也放不下，要溢出 Balloon（overflowToFit，#388）。 */
+  overflowed: boolean;
+}
+
+/** 溢出時每次長寬各多放大的比例（以 fit2 為基準，線性：1.1、1.2…倍）。 */
+const OVERFLOW_STEP = 0.1;
+
+/** 以 box 的中心等比例放大 scale 倍，再推回 bounds 裡（比 bounds 大的那一軸就是 bounds 本身）。 */
+function growWithin(box: Box, scale: number, bounds: Box): Box {
+  const along = (start: number, size: number, lo: number, extent: number) => {
+    const grown = size * scale;
+    if (grown >= extent) return [lo, extent] as const;
+    const from = start + size / 2 - grown / 2;
+    return [Math.min(Math.max(from, lo), lo + extent - grown), grown] as const;
+  };
+  const [x, w] = along(box.x, box.w, bounds.x, bounds.w);
+  const [y, h] = along(box.y, box.h, bounds.y, bounds.h);
+  return { x, y, w, h };
 }
 
 const STAGE_FLOORS = [14, 12, 10] as const;
@@ -334,8 +350,8 @@ function sizesDownTo(start: number, floor: number): number[] {
 }
 
 /**
- * 三階段：1. fit1 內從 startPx 縮到 14px；2. 擴到 fit2 再從 startPx 縮到 12px；3. 10px 並截斷。
- * startPx 是 estimateFontPx 估的這框字級，沒有就 26px。
+ * 三階段：1. fit1 內從 startPx 縮到 14px；2. 擴到 fit2 再從 startPx 縮到 12px；3. 10px 套在 fit2，標成 overflowed
+ * （放不下的交給 overflowToFit）。startPx 是 estimateFontPx 估的這框字級，沒有就 26px。
  * 每一階的下限都不小於 minLayerPx（最小畫面字級換算回 Page 像素）。
  */
 export function fitText(target: FitTarget, regions: { fit1: Box; fit2: Box }, minLayerPx: number, startPx = START_PX): FitResult {
@@ -346,12 +362,27 @@ export function fitText(target: FitTarget, regions: { fit1: Box; fit2: Box }, mi
   for (const { stage, region, floor } of stages) {
     for (const size of sizesDownTo(startPx, floor)) {
       target.apply(region, size);
-      if (!target.overflows()) return { stage, size, region, truncated: false };
+      if (!target.overflows()) return { stage, size, region, overflowed: false };
     }
   }
   const size = Math.max(STAGE_FLOORS[2], minLayerPx);
   target.apply(regions.fit2, size);
-  return { stage: 3, size, region: regions.fit2, truncated: true };
+  return { stage: 3, size, region: regions.fit2, overflowed: true };
+}
+
+/**
+ * 第 3 階放不下時讓譯文溢出 Balloon（#388）：字級不變，以 fit 的中心等比例往外長（每次多 fit 的 10%）到放得下，
+ * 碰到 page（Page 邊界）就往內推。寧可偶爾蓋到旁邊，也不截斷或把字縮到看不清楚。
+ * 長到整個 Page 還放不下就停在 Page（實際上碰不到）。回傳最後套上的範圍。
+ */
+export function overflowToFit(target: FitTarget, fit: Box, size: number, page: Box): Box {
+  let region = fit;
+  target.apply(region, size);
+  for (let step = 1; target.overflows() && (region.w < page.w || region.h < page.h); step++) {
+    region = growWithin(fit, 1 + step * OVERFLOW_STEP, page);
+    target.apply(region, size);
+  }
+  return region;
 }
 
 /** 字級差在這個比例內視為一樣大，改用扣分決定（#129）。 */
@@ -364,8 +395,8 @@ export interface LayoutTarget extends FitTarget {
 
 /**
  * 行數和字級一起挑（#129）：lineCandidates 的每個候選行數各自跑 fitText，取字級最大的；字級差在 SIZE_TIE 內就看扣分。
- * 截斷的候選排在沒截斷的後面（刻意的）：截斷的字只在 tooltip 看得到，寧可字小一點也要整句排得下；
- * 每個候選都截斷時才取字級最大的。量完把選中的斷法與字級套回 target。
+ * 要溢出的候選排在放得下的後面（刻意的）：寧可字小一點留在 Balloon 裡，也不往外蓋到圖；
+ * 每個候選都要溢出時才取字級最大的。量完把選中的斷法與字級套回 target。
  */
 export function layoutText(
   target: LayoutTarget,
@@ -379,7 +410,7 @@ export function layoutText(
     target.setLines(lines);
     return { cost, lines, ...fitText(target, regions, minLayerPx, startPx) };
   });
-  const whole = fitted.filter((candidate) => !candidate.truncated);
+  const whole = fitted.filter((candidate) => !candidate.overflowed);
   const pool = whole.length > 0 ? whole : fitted;
   const largest = Math.max(...pool.map((candidate) => candidate.size));
   const { cost: _, ...chosen } = cheapest(pool.filter((candidate) => candidate.size >= largest * (1 - SIZE_TIE)));
