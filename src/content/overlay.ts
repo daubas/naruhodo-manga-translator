@@ -32,7 +32,7 @@ import { createTrace } from '../shared/trace.ts';
 import { hoverAid } from './hover-aid.ts';
 import { headingToward, HOVER_DWELL_MS, type Point } from './hover-intent.ts';
 import { loadPunctuationFont, PUNCTUATION_FAMILY } from '../shared/punctuation-face.ts';
-import { eraseFill, estimateFontPx, estimateOriginalLines, fitText, isVertical, layerTransform, layoutText, looseTextRegions, minLayerFontPx, overflowToFit, pageSize, ratioToBox, separateRegions, textRegions, verticalize, type Box } from './overlay-layout.ts';
+import { eraseFill, estimateFontPx, estimateOriginalLines, fitText, isVertical, layerTransform, layoutText, looseTextRegions, minLayerFontPx, overflowToFit, pageSize, ratioToBox, separateRegions, textRegions, verticalize, type AnchorOffset, type Box } from './overlay-layout.ts';
 
 /**
  * 元素看得到（自己與祖先都不是 display:none、visibility 不是 hidden）。輪流用好幾張疊在一起的 img 的閱讀器
@@ -107,7 +107,7 @@ const TOOLTIP_SCREEN_PX = 15;
 
 /** tooltip 與高亮框的顏色、字型取自 design tokens（跟 side panel 同一份，#71）；擦字與譯文的顏色跟著原稿算。 */
 const STYLE = `${TOKENS}
-:host { all: initial; }
+:host { all: initial; direction: ltr; unicode-bidi: isolate; }
 .pl { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
 .er { position: absolute; border-radius: 3px; }
 .er.img { border-radius: 0; }
@@ -332,6 +332,17 @@ export function intrinsicSize(anchor: Element): { width: number; height: number 
   if (anchor instanceof HTMLCanvasElement) return { width: anchor.width, height: anchor.height };
   if (anchor instanceof HTMLImageElement) return { width: anchor.naturalWidth, height: anchor.naturalHeight };
   return { width: 0, height: 0 };
+}
+
+/** anchor 的 offset* 加上它自己的 transform（旋轉、歪斜的不收，當成沒有）。 */
+function anchorOffset(anchor: HTMLElement): AnchorOffset {
+  const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = anchor;
+  const style = getComputedStyle(anchor);
+  if (style.transform === 'none') return { offsetLeft, offsetTop, offsetWidth, offsetHeight };
+  const m = new DOMMatrixReadOnly(style.transform);
+  if (m.b !== 0 || m.c !== 0) return { offsetLeft, offsetTop, offsetWidth, offsetHeight };
+  const [originX = 0, originY = 0] = style.transformOrigin.split(' ').map(parseFloat);
+  return { offsetLeft, offsetTop, offsetWidth, offsetHeight, transform: { scaleX: m.a, scaleY: m.d, translateX: m.e, translateY: m.f, originX, originY } };
 }
 
 function setBox(el: HTMLElement, box: Box): void {
@@ -576,13 +587,14 @@ export function createOverlay({ onHover, readAloud }: { onHover?: OnHover; readA
   }
 
   function place(entry: Entry): void {
+    const offset = anchorOffset(entry.anchor);
     for (const layer of entry.layers.values()) {
-      const t = layerTransform(entry.anchor, layer.sub, layer.size);
+      const t = layerTransform(offset, layer.sub, layer.size);
       layer.element.style.transform = `translate(${t.x}px, ${t.y}px) scale(${t.scaleX}, ${t.scaleY})`;
       if (hovered?.layer === layer && layer.tip.classList.contains('on')) placeTooltip(layer, hovered.line);
     }
     // 不縮放：跟 anchor 一樣大的框，外圈的線寬是畫面 px
-    const t = layerTransform(entry.anchor, WHOLE_PAGE, { width: 1, height: 1 });
+    const t = layerTransform(offset, WHOLE_PAGE, { width: 1, height: 1 });
     const element = entry.outlines?.layer;
     if (element) Object.assign(element.style, { left: `${t.x}px`, top: `${t.y}px`, width: `${t.scaleX}px`, height: `${t.scaleY}px` });
   }

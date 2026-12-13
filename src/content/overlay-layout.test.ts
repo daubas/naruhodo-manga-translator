@@ -453,4 +453,27 @@ describe('Page 層對到 anchor', () => {
       scaleY: 625.45 / 1280,
     });
   });
+
+  it('anchor 自己的 transform（top:50% 再 translateY(-50%) 置中）算進位置', () => {
+    // 實際 canvas：offsetTop 379，transform matrix(1, 0, 0, 1, 0, -378.5)，transform-origin 267px 378.5px，畫面上在 y＝0
+    const centred = {
+      offsetLeft: 0,
+      offsetTop: 379,
+      offsetWidth: 534,
+      offsetHeight: 757,
+      transform: { scaleX: 1, scaleY: 1, translateX: 0, translateY: -378.5, originX: 267, originY: 378.5 },
+    };
+    expect(layerTransform(centred, whole, { width: 801, height: 1135 })).toEqual({ x: 0, y: 0.5, scaleX: 534 / 801, scaleY: 757 / 1135 });
+  });
+
+  it('anchor 以中心縮成一半：框縮在中間，Page 層跟著縮', () => {
+    const scaled = {
+      offsetLeft: 100,
+      offsetTop: 0,
+      offsetWidth: 400,
+      offsetHeight: 600,
+      transform: { scaleX: 0.5, scaleY: 0.5, translateX: 0, translateY: 0, originX: 200, originY: 300 },
+    };
+    expect(layerTransform(scaled, whole, { width: 800, height: 1200 })).toEqual({ x: 200, y: 150, scaleX: 0.25, scaleY: 0.25 });
+  });
 });
