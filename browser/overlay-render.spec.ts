@@ -205,7 +205,7 @@ test.describe('覆蓋渲染（ground truth）', () => {
       const host = document.querySelector('[data-naruhodo-overlay]')!;
       const tx = host.shadowRoot!.querySelector<HTMLElement>('[data-balloon-id="t1"]')!;
       const walker = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT);
-      const top = (char: string) => {
+      const rect = (char: string) => {
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
           const i = node.textContent!.indexOf(char);
           if (i < 0) continue;
@@ -213,13 +213,17 @@ test.describe('覆蓋渲染（ground truth）', () => {
           range.setStart(node, i);
           range.setEnd(node, i + 1);
           walker.currentNode = tx;
-          return range.getBoundingClientRect().top;
+          const r = range.getBoundingClientRect();
+          return { left: r.left, top: r.top };
         }
         throw new Error(`no ${char}`);
       };
-      return { first: top('早'), bang: top('！') };
+      return { first: rect('早'), bang: rect('！') };
     });
-    expect(tops.bang).toBeGreaterThan(tops.first);
+    // 直書的閱讀順序：同一欄往下，換欄往左。字型不同時「！」可能換到下一欄
+    const sameColumn = Math.abs(tops.bang.left - tops.first.left) < 1;
+    if (sameColumn) expect(tops.bang.top, '同一欄時「！」在下面').toBeGreaterThan(tops.first.top);
+    else expect(tops.bang.left, '換欄時「！」在左邊的欄').toBeLessThan(tops.first.left);
     await page.close();
   });
 
