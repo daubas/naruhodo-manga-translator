@@ -98,6 +98,19 @@ describe('longPageVisible（直式捲動的長 Page）', () => {
     expect(longPageVisible(page(425, 57), VIEWPORT)).toBeUndefined();
   });
 
+  it('裁切容器有一半捲出 viewport 時，比容器和 viewport 都矮的圖不是長 Page', () => {
+    // 首頁的橫向輪播 1265×570 從 y=544 開始，viewport 只露出它上面 313px；縮圖 284×397 只是被切到，不是長頁
+    const visible = { width: 1265, height: 857 };
+    const carousel = { x: 0, y: 543.75, width: 1265, height: 570 };
+    expect(longPageVisible({ x: 60, y: 543.75, width: 284, height: 397 }, visible, [carousel])).toBeUndefined();
+  });
+
+  it('裁切容器有一半捲出 viewport 時，比容器高的圖仍是長 Page', () => {
+    const visible = { width: 1265, height: 857 };
+    const halfOut = { x: 440, y: 500, width: 400, height: 600 };
+    expect(longPageVisible({ x: 440, y: 0, width: 400, height: 2400 }, visible, [halfOut])).toEqual({ x: 440, y: 500, width: 400, height: 357 });
+  });
+
   it('看得到的那一截太矮（剛捲進來或快捲走）的不是', () => {
     expect(longPageVisible(long(600), VIEWPORT, [scroller])).toBeUndefined();
     expect(longPageVisible(long(-2300), VIEWPORT, [scroller])).toBeUndefined();
