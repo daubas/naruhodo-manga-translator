@@ -6,6 +6,8 @@ declare const __DEBUG__: boolean;
 declare const __HOSTED_API_URL__: string;
 /** debug 與 e2e build 才可能有：翻譯改送到這裡（AI Gateway，ADR 0019，scripts/build.ts 的 anthropicEndpoint）；null＝直接打 api.anthropic.com。 */
 declare const __ANTHROPIC_ENDPOINT__: import('./offscreen/claude-translator.ts').ClaudeEndpoint | null;
+/** 自備 OpenAI 相容服務（CPA）的 build flag（scripts/build.ts 的 CPA_BASE_URL、CPA_MODEL）；null＝沒設，走 Claude。 */
+declare const __CPA_ENDPOINT__: { baseUrl: string; model: string } | null;
 
 /** esbuild 用 text loader 把 .css 打包成字串（design tokens 放進覆蓋層的 shadow DOM，src/content/overlay.ts）。 */
 declare module '*.css' {

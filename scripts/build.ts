@@ -111,6 +111,7 @@ export async function build({
   outDir,
   workerPort = E2E_WORKER_PORTS.first,
   anthropicEndpoint,
+  cpa,
 }: {
   e2e: boolean;
   debug?: boolean;
@@ -119,6 +120,8 @@ export async function build({
   workerPort?: number;
   /** debug 與 e2e build 用：本地的翻譯經 AI Gateway（ADR 0019，src/testing/test-api-key.ts 的 anthropicEndpoint）；正式 build 一律直接打 api.anthropic.com。 */
   anthropicEndpoint?: ClaudeEndpoint;
+  /** 自備 OpenAI 相容服務（CPA）：翻譯改送到 baseUrl（含 /v1）的 chat/completions。沒設就走 Claude。 */
+  cpa?: { baseUrl: string; model: string };
 }): Promise<void> {
   // 只清空內容、不刪資料夾本身：debug Chrome 載入的就是這個資料夾，整個刪掉再建，
   // 重新載入時 Chrome 曾回報「File path cannot be resolved」並卡在停用（#27 除錯）
@@ -135,6 +138,7 @@ export async function build({
       __DEBUG__: String(debug),
       __HOSTED_API_URL__: JSON.stringify(hostedApiUrl({ e2e, debug, workerPort })),
       __ANTHROPIC_ENDPOINT__: JSON.stringify(((debug || e2e) && anthropicEndpoint) || null),
+      __CPA_ENDPOINT__: JSON.stringify(cpa ?? null),
     },
     jsx: 'automatic',
     jsxImportSource: 'preact',
@@ -198,8 +202,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const workerPort = e2e ? await pickE2eWorkerPort() : undefined;
   // 本地的翻譯一律經 AI Gateway（ADR 0019）：debug build 沒設好就報錯；e2e build 有設才帶（CI 的 browser test 不打真 API、沒有 gateway 設定）
   const anthropicEndpoint = debug || (e2e && !gatewayProblem(process.env)) ? localAnthropicEndpoint(process.env) : undefined;
-  await build({ e2e, debug, outDir, workerPort, anthropicEndpoint });
+  // CPA_BASE_URL 與 CPA_MODEL 要成對設定；只設一個視為打錯，直接報錯，不默默退回 Claude
+  if (Boolean(process.env.CPA_BASE_URL) !== Boolean(process.env.CPA_MODEL)) throw new Error('CPA_BASE_URL 與 CPA_MODEL 要一起設定');
+  const cpa = process.env.CPA_BASE_URL && process.env.CPA_MODEL ? { baseUrl: process.env.CPA_BASE_URL, model: process.env.CPA_MODEL } : undefined;
+  await build({ e2e, debug, outDir, workerPort, anthropicEndpoint, cpa });
   if (workerPort) await writeFile(E2E_WORKER_PORT_FILE, String(workerPort));
-  const claude = anthropicEndpoint ? `，翻譯送到 ${new URL(anthropicEndpoint.url).origin}` : '';
+  const claude = anthropicEndpoint ? `，翻譯送到 ${new URL(anthropicEndpoint.url).origin}` : cpa ? `，翻譯送到 CPA（${new URL(cpa.baseUrl).origin}，模型 ${cpa.model}）` : '';
   console.log(`built ${flavor} → ${outDir}${workerPort ? `（本機 Worker port ${workerPort}）` : ''}${claude}`);
 }

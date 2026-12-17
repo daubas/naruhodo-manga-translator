@@ -32,7 +32,7 @@ import { grayOfRgba, type RgbaImage } from '../shared/pixels.ts';
 import { junctionVerdict, stitchWindow, type JunctionMeasure, type Rows } from '../shared/strip.ts';
 import { createTrace } from '../shared/trace.ts';
 import type { NotesInput, NotesOutput, SeriesGuessOutput, TitleSignals, TranslateInput, TranslateOutput, TranslatorResult } from '../shared/translator.ts';
-import { createClaudeTranslator } from './claude-translator.ts';
+import { createClaudeTranslator, openAiCompatibleEndpoint } from './claude-translator.ts';
 import { subImageRect, thumbnailSize, toImageRect, toSubRect } from './crop.ts';
 import { eraseLuminance } from './erase-color.ts';
 import { createKuromojiReading } from './kuromoji-reading.ts';
@@ -465,7 +465,12 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 async function claude() {
   const apiKey = await apiKeys.get();
   if (!apiKey) return undefined;
-  const endpoint = __DEBUG__ || __E2E__ ? (__ANTHROPIC_ENDPOINT__ ?? undefined) : undefined;
+  const endpoint =
+    __DEBUG__ || __E2E__
+      ? (__ANTHROPIC_ENDPOINT__ ?? undefined)
+      : __CPA_ENDPOINT__
+        ? openAiCompatibleEndpoint(__CPA_ENDPOINT__.baseUrl, __CPA_ENDPOINT__.model)
+        : undefined;
   return createClaudeTranslator({ apiKey, endpoint, fetch: (url, init) => fetch(url, init), sleep, now: () => performance.now() });
 }
 

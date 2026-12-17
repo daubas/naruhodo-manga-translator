@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { value } from '../testing/result.ts';
 import type { NotesInput, TranslateInput } from '../shared/translator.ts';
-import { CLAUDE_MODEL, costUsd, createClaudeTranslator, type ClaudeDeps } from './claude-translator.ts';
+import { CLAUDE_MODEL, costUsd, createClaudeTranslator, openAiCompatibleEndpoint, type ClaudeDeps } from './claude-translator.ts';
 
 const input: TranslateInput = {
   seriesNotes: [
@@ -481,5 +481,20 @@ describe('費用', () => {
 
   it('不認得的模型不猜價格（回傳 NaN，由呼叫端顯示「未知」）', () => {
     expect(costUsd('claude-unknown', { input_tokens: 1, output_tokens: 1 })).toBeNaN();
+  });
+
+  it('chat 模式（CPA）的費用一律未知，即使回應的模型名是有價目的 Claude 模型', async () => {
+    const chat = () =>
+      response({
+        model: CLAUDE_MODEL,
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }],
+        usage: { prompt_tokens: 100, completion_tokens: 50 },
+      });
+    const { translator, calls } = setup([chat], { endpoint: openAiCompatibleEndpoint('http://mac-mini:8318', CLAUDE_MODEL) });
+
+    const output = await value(translator.translatePage(input));
+
+  expect(calls[0]?.url).toBe('http://mac-mini:8318/chat/completions');
+  expect(output.usage.costUsd).toBeNaN();
   });
 });

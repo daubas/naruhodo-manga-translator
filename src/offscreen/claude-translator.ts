@@ -21,6 +21,7 @@ import {
   type ApiResponse,
 } from '../shared/claude-request.ts';
 import { ok, type Result } from '../shared/errors.ts';
+import { fromChatResponse, toChatRequest, type ChatResponse, type MessagesBody } from '../shared/openai-chat.ts';
 import type { BilledFailure, TitleSignals, Translator } from '../shared/translator.ts';
 
 export { CLAUDE_MODEL, PROMPT_VERSION, costUsd, type ApiUsage } from '../shared/claude-request.ts';
@@ -37,6 +38,13 @@ const MAX_RETRIES = 3;
 export interface ClaudeEndpoint {
   url: string;
   headers: Record<string, string>;
+  /** OpenAI 相容的 chat/completions（例如 CPA）：body 與回應經 shared/openai-chat.ts 轉換，model 用這裡的名稱。 */
+  chat?: { model: string };
+}
+
+/** 自備 OpenAI 相容服務（CPA 等）的 endpoint；baseUrl 是含 /v1 的前綴，API key 走 deps.apiKey 的 Bearer。 */
+export function openAiCompatibleEndpoint(baseUrl: string, model: string): ClaudeEndpoint {
+  return { url: `${baseUrl.replace(/\/+$/, '')}/chat/completions`, headers: {}, chat: { model } };
 }
 
 /** AI Gateway 的 Anthropic 前綴（…/anthropic）與 token → endpoint：後面接 /v1/messages，帶 cf-aig-authorization。 */
@@ -65,14 +73,19 @@ const HEADERS = (apiKey: string) => ({
  * 翻譯回歸測試集的 LLM 判斷（claude-judge.ts）共用，endpoint 與 API 版本不外流。
  */
 export async function postMessages(deps: ClaudeDeps, body: unknown, signal?: AbortSignal): Promise<ApiResponse> {
+  const chat = deps.endpoint?.chat;
+  const headers = chat ? { 'content-type': 'application/json', authorization: `Bearer ${deps.apiKey}` } : HEADERS(deps.apiKey);
   for (let attempt = 0; ; attempt++) {
     const response = await deps.fetch(deps.endpoint?.url ?? API_URL, {
       method: 'POST',
-      headers: { ...HEADERS(deps.apiKey), ...deps.endpoint?.headers },
-      body: JSON.stringify(body),
+      headers: { ...headers, ...deps.endpoint?.headers },
+      body: JSON.stringify(chat ? toChatRequest(body as MessagesBody, chat.model) : body),
       signal,
     });
-    if (response.ok) return (await response.json()) as ApiResponse;
+    if (response.ok) {
+      const json = await response.json();
+      return chat ? fromChatResponse(json as ChatResponse) : (json as ApiResponse);
+    }
     const retryable = response.status === 429 || response.status >= 500;
     if (!retryable || attempt >= MAX_RETRIES) throw new Error(`Claude API ${response.status}：${await errorMessage(response)}`);
     const retryAfter = Number(response.headers.get('retry-after'));

@@ -65,6 +65,8 @@ export interface ApiResponse {
   stop_reason: string | null;
   content: { type: string; text?: string }[];
   usage: ApiUsage;
+  /** 非 Claude 端點（chat/completions）的回應：模型名不保證對應 Claude 價目，費用直接回報未知。 */
+  unpriced?: true;
 }
 
 /** 費用＝usage × 價目表。不認得的模型回傳 NaN，不猜。 */
@@ -477,7 +479,7 @@ function callInfo(json: ApiResponse): BilledCall {
       outputTokens: u.output_tokens,
       cacheReadTokens: cacheRead,
       cacheWriteTokens: cacheWrite,
-      costUsd: Math.round(costUsd(json.model, u) * 1e9) / 1e9,
+      costUsd: json.unpriced ? NaN : Math.round(costUsd(json.model, u) * 1e9) / 1e9,
     },
     model: json.model,
   };
